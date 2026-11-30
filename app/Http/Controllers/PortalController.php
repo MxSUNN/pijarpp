@@ -2,28 +2,27 @@
 
 namespace App\Http\Controllers;
 
+use App\Http\Controllers\Concerns\ScopesByRole;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\{DB, Hash};
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Hash;
 use Illuminate\Validation\Rule;
 
-class PortalController
+class PortalController extends Controller
 {
-    private function scoped($q, Request $r)
-    {
-        $u = $r->user();
+    use ScopesByRole;
 
-        if ($u->role === 'kaprodi')
-            $q->where('study_program', $u->study_program);
+    private const DIRECTORY_TYPES = ['lecturers', 'practitioners', 'partners'];
+    private const ADMIN_TYPES = ['users', 'master', 'audit', 'recap'];
+    private const ROLES = ['super_admin', 'admin_pijar_suar', 'admin_kerma', 'kaprodi', 'dosen'];
 
-        if ($u->role === 'dosen')
-            $q->where('lecturer_id', $u->lecturer_id);
-
-        return $q;
-    }
+    /* ------------------------------------------------------------------
+     | Pengajuan
+     * ------------------------------------------------------------------ */
 
     public function dashboard(Request $r)
     {
-        $q = $this->scoped(DB::table('submissions'), $r);
+        $q = $this->scopedByRole(DB::table('submissions'), $r);
         $subs = (clone $q)->latest()->limit(5)->get();
 
         return view('portal.dashboard', [
@@ -37,27 +36,32 @@ class PortalController
         ]);
     }
 
-    public function submissions(Request $r)
+    public function submissions(Request $request)
     {
-        $q = $this->scoped(DB::table('submissions'), $r);
+        $query = $this->scopedByRole(DB::table('submissions'), $request);
 
-        if ($r->user()->role === 'admin_kerma')
-            $q->where('approval_status', 'approved');
+        if ($request->user()->role === 'admin_kerma') {
+            $query->where('approval_status', 'approved');
+        }
 
-        if ($r->filled('status'))
-            $q->where('approval_status', $r->status);
+        if ($request->filled('status')) {
+            $query->where('approval_status', $request->status);
+        }
 
-        if ($r->filled('q'))
-            $q->where(fn($x) => $x->where('course_name', 'like', '%' . $r->q . '%')
-                ->orWhere('code', 'like', '%' . $r->q . '%'));
+        if ($request->filled('q')) {
+            $keyword = '%' . $request->q . '%';
+
+            $query->where(fn ($x) => $x
+                ->where('course_name', 'like', $keyword)
+                ->orWhere('code', 'like', $keyword));
+        }
 
         return view('portal.submissions', [
-            'items' => $q->latest()->paginate(15)->withQueryString()
+            'items' => $query->latest()->paginate(15)->withQueryString(),
         ]);
     }
 
-    
-public function createSubmission(Request $r)
+    public function createSubmission(Request $r)
 {
     $user = $r->user();
 
@@ -144,258 +148,288 @@ public function storeSubmission(Request $r)
         ->with('success', 'Pengajuan berhasil dikirim.');
 }
 
-    public function showSubmission(Request $r, int $id)
+    public function showSubmission(Request $request, int $id)
     {
-        $q = $this->scoped(DB::table('submissions'), $r);
-        $item = $q->where('id', $id)->first();
+        $item = $this->scopedByRole(DB::table('submissions'), $request)
+            ->where('id', $id)
+            ->first();
 
         abort_unless($item, 404);
 
         return view('portal.submission-detail', [
-            'item' => $item,
+            'item'          => $item,
             'practitioners' => DB::table('practitioners')->where('is_active', true)->get(),
-            'partners' => DB::table('partners')->where('is_active', true)->get()
+            'partners'      => DB::table('partners')->where('is_active', true)->get(),
         ]);
     }
 
-    public function decide(Request $r, int $id)
+    public function decide(Request $request, int $id)
     {
-        $d = $r->validate([
+        $data = $request->validate([
             'approval_status' => ['required', Rule::in(['approved', 'rejected', 'revision_required'])],
-            'decision_note' => 'required|min:5'
+            'decision_note'   => 'required|min:5',
         ]);
 
-        DB::table('submissions')->where('id', $id)->update($d + [
-            'decided_by' => $r->user()->id,
+        DB::table('submissions')->where('id', $id)->update($data + [
+            'decided_by' => $request->user()->id,
             'decided_at' => now(),
-            'updated_at' => now()
+            'updated_at' => now(),
         ]);
 
         return back()->with('success', 'Keputusan tersimpan.');
     }
 
-    public function assign(Request $r, int $id)
+    public function assign(Request $request, int $id)
     {
-        $d = $r->validate([
-            'kind' => ['required', Rule::in(['practitioner', 'partner'])],
-            'assignee_id' => 'required|integer'
+        $data = $request->validate([
+            'kind'        => ['required', Rule::in(['practitioner', 'partner'])],
+            'assignee_id' => 'required|integer',
         ]);
 
-        $s = DB::table('submissions')->find($id);
+        $submission = DB::table('submissions')->find($id);
 
-        abort_unless($s && $s->approval_status === 'approved', 422);
+        abort_unless($submission && $submission->approval_status === 'approved', 422);
 
-        if ($d['kind'] === 'practitioner')
-            abort_unless($s->program_type === 'SUAR', 422);
-
-        $field = $d['kind'] . '_id';
+        if ($data['kind'] === 'practitioner') {
+            abort_unless($submission->program_type === 'SUAR', 422);
+        }
 
         DB::table('submissions')->where('id', $id)->update([
-            $field => $d['assignee_id'],
-            $d['kind'] . '_status' => 'assigned',
-            'updated_at' => now()
+            $data['kind'] . '_id'     => $data['assignee_id'],
+            $data['kind'] . '_status' => 'assigned',
+            'updated_at'              => now(),
         ]);
 
         return back()->with('success', 'Penugasan tersimpan.');
     }
 
-    public function directory(Request $r, string $type)
+    /* ------------------------------------------------------------------
+     | Data master (dosen, praktisi, mitra)
+     * ------------------------------------------------------------------ */
+
+    public function directory(Request $request, string $type)
     {
-        abort_unless(in_array($type, ['lecturers', 'practitioners', 'partners']), 404);
+        abort_unless(in_array($type, self::DIRECTORY_TYPES, true), 404);
 
         return view('portal.directory', [
-            'type' => $type,
-            'items' => DB::table($type)->orderBy('name')->get()
+            'type'  => $type,
+            'items' => DB::table($type)->orderBy('name')->get(),
         ]);
     }
 
-    public function saveDirectory(Request $r, string $type, ?int $id = null)
+    public function saveDirectory(Request $request, string $type, ?int $id = null)
     {
-        abort_unless(in_array($type, ['lecturers', 'practitioners', 'partners']), 404);
+        abort_unless(in_array($type, self::DIRECTORY_TYPES, true), 404);
 
         $rules = [
-            'name' => 'required|max:150',
-            'institution' => 'nullable|max:150',
+            'name'          => 'required|max:150',
+            'institution'   => 'nullable|max:150',
             'study_program' => 'nullable|max:100',
-            'position' => 'nullable|max:100',
-            'competencies' => 'nullable',
+            'position'      => 'nullable|max:100',
+            'competencies'  => 'nullable',
             'qualification' => 'nullable',
-            'expertise' => 'nullable',
-            'contact' => 'nullable|max:150',
-            'industry' => 'nullable|max:150',
-            'contact_name' => 'nullable|max:150'
+            'expertise'     => 'nullable',
+            'contact'       => 'nullable|max:150',
+            'industry'      => 'nullable|max:150',
+            'contact_name'  => 'nullable|max:150',
         ];
 
-        $allowed = [
-            'lecturers' => ['name', 'institution', 'study_program', 'contact'],
+        $allowedFields = [
+            'lecturers'     => ['name', 'institution', 'study_program', 'contact'],
             'practitioners' => ['name', 'institution', 'position', 'competencies', 'qualification', 'expertise', 'contact'],
-            'partners' => ['name', 'institution', 'industry', 'contact_name', 'contact']
+            'partners'      => ['name', 'institution', 'industry', 'contact_name', 'contact'],
         ][$type];
 
-        $d = collect($r->validate($rules))
-            ->only($allowed)
-            ->filter(fn($v) => $v !== null && $v !== '')
+        $data = collect($request->validate($rules))
+            ->only($allowedFields)
+            ->filter(fn ($value) => $value !== null && $value !== '')
             ->all();
 
-        $d['is_active'] = $r->boolean('is_active', true);
-        $d['updated_at'] = now();
+        $data['is_active'] = $request->boolean('is_active', true);
+        $data['updated_at'] = now();
 
-        $id
-            ? DB::table($type)->where('id', $id)->update($d)
-            : DB::table($type)->insert($d + ['created_at' => now()]);
+        if ($id) {
+            DB::table($type)->where('id', $id)->update($data);
+        } else {
+            DB::table($type)->insert($data + ['created_at' => now()]);
+        }
 
         return back()->with('success', 'Data berhasil disimpan.');
     }
 
-    public function schedules(Request $r)
+    /* ------------------------------------------------------------------
+     | Jadwal
+     * ------------------------------------------------------------------ */
+
+    public function schedules()
     {
         return view('portal.schedules', [
-            'items' => DB::table('schedules')->orderBy('date')->get()
+            'items' => DB::table('schedules')->orderBy('date')->get(),
         ]);
     }
 
-    public function materials(Request $r)
-    {
-        $q = DB::table('submissions')->where('approval_status', 'approved');
-        $this->scoped($q, $r);
+    /* ------------------------------------------------------------------
+     | Bahan mengajar
+     * ------------------------------------------------------------------ */
 
-        return view('portal.materials', [
-            'items' => $q->leftJoin('teaching_materials', 'submissions.id', '=', 'teaching_materials.submission_id')
-                ->select(
-                    'submissions.*',
-                    'teaching_materials.status as material_status',
-                    'teaching_materials.id as material_id'
-                )->get()
-        ]);
+    public function materials(Request $request)
+    {
+        $query = DB::table('submissions')->where('approval_status', 'approved');
+
+        $this->scopedByRole($query, $request);
+
+        $items = $query
+            ->leftJoin('teaching_materials', 'submissions.id', '=', 'teaching_materials.submission_id')
+            ->select(
+                'submissions.*',
+                'teaching_materials.status as material_status',
+                'teaching_materials.id as material_id'
+            )
+            ->get();
+
+        return view('portal.materials', ['items' => $items]);
     }
 
-    public function editMaterial(Request $r, int $submission)
+    public function editMaterial(Request $request, int $submission)
     {
-        $q = $this->scoped(DB::table('submissions'), $r);
-        $item = $q->where('id', $submission)->where('approval_status', 'approved')->first();
+        $item = $this->scopedByRole(DB::table('submissions'), $request)
+            ->where('id', $submission)
+            ->where('approval_status', 'approved')
+            ->first();
 
         abort_unless($item, 404);
 
         return view('portal.material-form', [
             'submission' => $item,
-            'material' => DB::table('teaching_materials')->where('submission_id', $submission)->first()
+            'material'   => DB::table('teaching_materials')->where('submission_id', $submission)->first(),
         ]);
     }
 
-    public function saveMaterial(Request $r, int $submission)
+    public function saveMaterial(Request $request, int $submission)
     {
-        $q = $this->scoped(DB::table('submissions'), $r);
+        $exists = $this->scopedByRole(DB::table('submissions'), $request)
+            ->where('id', $submission)
+            ->where('approval_status', 'approved')
+            ->exists();
 
-        abort_unless(
-            $q->where('id', $submission)->where('approval_status', 'approved')->exists(),
-            404
-        );
+        abort_unless($exists, 404);
 
-        $d = $r->validate([
-            'lesson_plan_url' => 'required|url',
+        $data = $request->validate([
+            'lesson_plan_url'  => 'required|url',
             'presentation_url' => 'required|url',
-            'assignment_url' => 'required|url',
-            'reference_url' => 'required|url',
-            'notes' => 'nullable'
+            'assignment_url'   => 'required|url',
+            'reference_url'    => 'required|url',
+            'notes'            => 'nullable',
         ]);
 
-        $d += [
+        $data += [
             'submission_id' => $submission,
-            'status' => $r->has('submit') ? 'submitted' : 'draft',
-            'updated_by' => $r->user()->name,
-            'updated_at' => now()
+            'status'        => $request->has('submit') ? 'submitted' : 'draft',
+            'updated_by'    => $request->user()->name,
+            'updated_at'    => now(),
         ];
 
         DB::table('teaching_materials')->updateOrInsert(
             ['submission_id' => $submission],
-            $d + ['created_at' => now()]
+            $data + ['created_at' => now()]
         );
 
-        return redirect()->route('portal.materials')->with('success', 'Bahan mengajar tersimpan.');
+        return redirect()
+            ->route('portal.materials')
+            ->with('success', 'Bahan mengajar tersimpan.');
     }
+
+    /* ------------------------------------------------------------------
+     | Dokumen
+     * ------------------------------------------------------------------ */
 
     public function documents()
     {
         return view('portal.documents', [
-            'items' => DB::table('documents')->latest()->get()
+            'items' => DB::table('documents')->latest()->get(),
         ]);
     }
 
-    public function storeDocument(Request $r)
+    public function storeDocument(Request $request)
     {
-        $d = $r->validate([
-            'title' => 'required|max:150',
-            'category' => 'required|max:80',
-            'drive_url' => 'required|url',
-            'description' => 'nullable'
+        $data = $request->validate([
+            'title'       => 'required|max:150',
+            'category'    => 'required|max:80',
+            'drive_url'   => 'required|url',
+            'description' => 'nullable',
         ]);
 
-        DB::table('documents')->insert($d + [
+        DB::table('documents')->insert($data + [
             'created_at' => now(),
-            'updated_at' => now()
+            'updated_at' => now(),
         ]);
 
         return back()->with('success', 'Dokumen ditambahkan.');
     }
 
+    /* ------------------------------------------------------------------
+     | Administrasi (super admin)
+     * ------------------------------------------------------------------ */
+
     public function administration(string $type)
     {
-        abort_unless(in_array($type, ['users', 'master', 'audit', 'recap']), 404);
+        abort_unless(in_array($type, self::ADMIN_TYPES, true), 404);
 
         $items = match ($type) {
-            'users' => DB::table('users')->orderBy('name')->get(),
+            'users'  => DB::table('users')->orderBy('name')->get(),
             'master' => DB::table('master_data')->orderBy('category')->get(),
-            'audit' => DB::table('audit_logs')->latest()->limit(100)->get(),
-            default => DB::table('submissions')
+            'audit'  => DB::table('audit_logs')->latest()->limit(100)->get(),
+            default  => DB::table('submissions')
                 ->selectRaw("study_program, count(*) total, sum(approval_status = 'approved') approved")
-                ->groupBy('study_program')->get()
+                ->groupBy('study_program')
+                ->get(),
         };
 
         return view('portal.administration', compact('type', 'items'));
     }
 
-    public function saveAdministration(Request $r, string $type)
+    public function saveAdministration(Request $request, string $type)
     {
         if ($type === 'users') {
-            $d = $r->validate([
-                'name' => 'required|max:150',
-                'email' => 'required|email|unique:users,email',
-                'password' => 'required|min:8',
-                'role' => ['required', Rule::in(['super_admin', 'admin_pijar_suar', 'admin_kerma', 'kaprodi', 'dosen'])],
+            $data = $request->validate([
+                'name'          => 'required|max:150',
+                'email'         => 'required|email|unique:users,email',
+                'password'      => 'required|min:8',
+                'role'          => ['required', Rule::in(self::ROLES)],
                 'study_program' => 'nullable',
-                'lecturer_id' => 'nullable|integer'
+                'lecturer_id'   => 'nullable|integer',
             ]);
 
-            $d['password'] = Hash::make($d['password']);
-            $d['is_active'] = true;
+            $data['password'] = Hash::make($data['password']);
+            $data['is_active'] = true;
 
-            DB::table('users')->insert($d + [
+            DB::table('users')->insert($data + [
                 'created_at' => now(),
-                'updated_at' => now()
+                'updated_at' => now(),
             ]);
         } elseif ($type === 'master') {
-            $d = $r->validate([
-                'category' => 'required',
-                'name' => 'required',
-                'description' => 'nullable'
+            $data = $request->validate([
+                'category'    => 'required',
+                'name'        => 'required',
+                'description' => 'nullable',
             ]);
 
-            DB::table('master_data')->insert($d + [
-                'is_active' => true,
+            DB::table('master_data')->insert($data + [
+                'is_active'  => true,
                 'created_at' => now(),
-                'updated_at' => now()
+                'updated_at' => now(),
             ]);
         } else {
             abort(404);
         }
 
         DB::table('audit_logs')->insert([
-            'user_id' => $r->user()->id,
-            'action' => 'create',
-            'subject' => $type,
-            'details' => 'Data ditambahkan',
+            'user_id'    => $request->user()->id,
+            'action'     => 'create',
+            'subject'    => $type,
+            'details'    => 'Data ditambahkan',
             'created_at' => now(),
-            'updated_at' => now()
+            'updated_at' => now(),
         ]);
 
         return back()->with('success', 'Data administrasi disimpan.');
