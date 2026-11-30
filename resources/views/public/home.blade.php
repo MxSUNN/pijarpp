@@ -25,9 +25,15 @@
             Kelola pengajuan, praktisi, mitra, jadwal, dan bahan mengajar dalam satu portal.
         </p>
 
-        <a class="btn orange" href="{{ route('login') }}" style="margin-top:24px">
-            Masuk Portal
-        </a>
+        @auth
+            <a class="btn orange" href="{{ route('portal.dashboard') }}" style="margin-top:24px">
+                Buka Portal
+            </a>
+        @else
+            <a class="btn orange" href="{{ route('login') }}" style="margin-top:24px">
+                Masuk Portal
+            </a>
+        @endauth
 
     </section>
 

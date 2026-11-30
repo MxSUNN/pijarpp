@@ -115,6 +115,15 @@ Route::middleware('auth')->prefix('dashboard')->name('portal.')->group(function 
         ->middleware('role:dosen,kaprodi')
         ->name('materials.save');
 
+    // Peninjauan bahan mengajar oleh admin
+    Route::get('/bahan-mengajar/{submission}/tinjau', [PortalController::class, 'reviewMaterial'])
+        ->middleware('role:super_admin,admin_pijar_suar')
+        ->name('materials.review');
+
+    Route::patch('/bahan-mengajar/{submission}/tinjau', [PortalController::class, 'saveReview'])
+        ->middleware('role:super_admin,admin_pijar_suar')
+        ->name('materials.review.save');
+
     // Administrasi
     Route::get('/administrasi/{type}', [PortalController::class, 'administration'])
         ->middleware('role:super_admin')

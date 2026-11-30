@@ -1,3 +1,4 @@
+
 <!doctype html>
 <html lang="id">
 
@@ -5,7 +6,7 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width,initial-scale=1">
 
-    <title>@yield('title','PIJAR–SUAR')</title>
+    <title>@yield('title','PIJARâ€“SUAR')</title>
 
     @vite([
         'resources/css/app.css',
@@ -49,7 +50,7 @@
         <aside class="sidebar">
 
             <div class="brand">
-                PIJAR<span>–SUAR</span>
+                PIJAR<span>â€“SUAR</span>
             </div>
 
             <p style="color:#a9c4b4;font-size:12px">
@@ -58,94 +59,94 @@
 
             <nav class="nav">
 
-    {{-- Dashboard --}}
-    <a
-        class="{{ request()->routeIs('portal.dashboard*') ? 'active' : '' }}"
-        href="{{ route('portal.dashboard') }}"
-    >
-        Dashboard
-    </a>
+                {{-- Dashboard --}}
+                <a
+                    class="{{ request()->routeIs('portal.dashboard*') ? 'active' : '' }}"
+                    href="{{ route('portal.dashboard') }}"
+                >
+                    Dashboard
+                </a>
 
-    {{-- Jadwal Perkuliahan --}}
-    <a
-        class="{{ request()->routeIs('portal.schedules') ? 'active' : '' }}"
-        href="{{ route('portal.schedules') }}"
-    >
-        Jadwal Perkuliahan
-    </a>
+                {{-- Jadwal Perkuliahan --}}
+                <a
+                    class="{{ request()->routeIs('portal.schedules') ? 'active' : '' }}"
+                    href="{{ route('portal.schedules') }}"
+                >
+                    Jadwal Perkuliahan
+                </a>
 
-    {{-- Buat Pengajuan (khusus Kaprodi) --}}
-    @if(auth()->user()->role === 'kaprodi')
-        <a
-            class="{{ request()->routeIs('portal.submissions.create') ? 'active' : '' }}"
-            href="{{ route('portal.submissions.create') }}"
-        >
-            Buat Pengajuan
-        </a>
-    @endif
+                {{-- Buat Pengajuan (khusus Kaprodi) --}}
+                @if(auth()->user()->role === 'kaprodi')
+                    <a
+                        class="{{ request()->routeIs('portal.submissions.create') ? 'active' : '' }}"
+                        href="{{ route('portal.submissions.create') }}"
+                    >
+                        Buat Pengajuan
+                    </a>
+                @endif
 
-    {{-- Pelaporan Bahan Mengajar --}}
-    <a
-        class="{{ request()->routeIs('portal.materials*') ? 'active' : '' }}"
-        href="{{ route('portal.materials') }}"
-    >
-        Pelaporan Bahan Mengajar
-    </a>
+                {{-- Pelaporan Bahan Mengajar --}}
+                <a
+                    class="{{ request()->routeIs('portal.materials*') ? 'active' : '' }}"
+                    href="{{ route('portal.materials') }}"
+                >
+                    Pelaporan Bahan Mengajar
+                </a>
 
-    {{-- Monitoring Pengajuan --}}
-    <a
-        class="{{ request()->routeIs('portal.submissions') || request()->routeIs('portal.submissions.show') ? 'active' : '' }}"
-        href="{{ route('portal.submissions') }}"
-    >
-        Monitoring Pengajuan
-    </a>
+                {{-- Monitoring Pengajuan --}}
+                <a
+                    class="{{ request()->routeIs('portal.submissions') || request()->routeIs('portal.submissions.show') ? 'active' : '' }}"
+                    href="{{ route('portal.submissions') }}"
+                >
+                    Monitoring Pengajuan
+                </a>
 
-    {{-- Dokumen --}}
-    <a
-        class="{{ request()->routeIs('portal.documents*') ? 'active' : '' }}"
-        href="{{ route('portal.documents') }}"
-    >
-        Dokumen
-    </a>
+                {{-- Dokumen --}}
+                <a
+                    class="{{ request()->routeIs('portal.documents*') ? 'active' : '' }}"
+                    href="{{ route('portal.documents') }}"
+                >
+                    Dokumen
+                </a>
 
-    {{-- Super Admin dan Admin PIJAR-SUAR --}}
-    @if(in_array(auth()->user()->role, ['super_admin', 'admin_pijar_suar']))
-        <a href="{{ route('portal.directory', 'lecturers') }}">
-            Data Dosen
-        </a>
+                {{-- Super Admin dan Admin PIJAR-SUAR --}}
+                @if(in_array(auth()->user()->role, ['super_admin', 'admin_pijar_suar']))
+                    <a href="{{ route('portal.directory', 'lecturers') }}">
+                        Data Dosen
+                    </a>
 
-        <a href="{{ route('portal.directory', 'practitioners') }}">
-            Data Praktisi
-        </a>
-    @endif
+                    <a href="{{ route('portal.directory', 'practitioners') }}">
+                        Data Praktisi
+                    </a>
+                @endif
 
-    {{-- Super Admin dan Admin KERMA --}}
-    @if(in_array(auth()->user()->role, ['super_admin', 'admin_kerma']))
-        <a href="{{ route('portal.directory', 'partners') }}">
-            Data Mitra
-        </a>
-    @endif
+                {{-- Super Admin dan Admin KERMA --}}
+                @if(in_array(auth()->user()->role, ['super_admin', 'admin_kerma']))
+                    <a href="{{ route('portal.directory', 'partners') }}">
+                        Data Mitra
+                    </a>
+                @endif
 
-    {{-- Khusus Super Admin --}}
-    @if(auth()->user()->role === 'super_admin')
-        <a href="{{ route('portal.administration', 'users') }}">
-            Pengguna & Role
-        </a>
+                {{-- Khusus Super Admin --}}
+                @if(auth()->user()->role === 'super_admin')
+                    <a href="{{ route('portal.administration', 'users') }}">
+                        Pengguna & Role
+                    </a>
 
-        <a href="{{ route('portal.administration', 'master') }}">
-            Data Master
-        </a>
+                    <a href="{{ route('portal.administration', 'master') }}">
+                        Data Master
+                    </a>
 
-        <a href="{{ route('portal.administration', 'recap') }}">
-            Rekapitulasi
-        </a>
+                    <a href="{{ route('portal.administration', 'recap') }}">
+                        Rekapitulasi
+                    </a>
 
-        <a href="{{ route('portal.administration', 'audit') }}">
-            Audit Log
-        </a>
-    @endif
+                    <a href="{{ route('portal.administration', 'audit') }}">
+                        Audit Log
+                    </a>
+                @endif
 
-</nav>
+            </nav>
 
         </aside>
 
@@ -186,6 +187,15 @@
                 @if(session('success'))
                     <div class="flash">
                         {{session('success')}}
+                    </div>
+                @endif
+
+                {{-- Pesan Error Validasi --}}
+                @if($errors->any())
+                    <div class="flash" style="background:#fdecea;color:#b42318">
+                        @foreach($errors->all() as $e)
+                            <div>{{$e}}</div>
+                        @endforeach
                     </div>
                 @endif
 

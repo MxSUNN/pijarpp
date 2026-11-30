@@ -1,3 +1,4 @@
+
 @extends('layouts.portal')
 
 @section('title', 'Bahan Mengajar')
@@ -31,7 +32,15 @@
                         </td>
                         <td>
                             @if(in_array(auth()->user()->role, ['dosen', 'kaprodi']))
-                                <a class="btn secondary" href="{{ route('portal.materials.edit', $x->id) }}">Buka</a>
+                                <a class="btn secondary" href="{{ route('portal.materials.edit', $x->id) }}">
+                                    Buka
+                                </a>
+                            @endif
+
+                            @if(in_array(auth()->user()->role, ['super_admin', 'admin_pijar_suar']) && $x->material_status === 'submitted')
+                                <a class="btn orange" href="{{ route('portal.materials.review', $x->id) }}">
+                                    Tinjau
+                                </a>
                             @endif
                         </td>
                     </tr>

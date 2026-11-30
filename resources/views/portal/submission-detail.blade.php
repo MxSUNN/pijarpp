@@ -1,3 +1,4 @@
+
 @extends('layouts.portal')
 
 @section('title', 'Detail Pengajuan')
@@ -27,6 +28,24 @@
         </div>
     </section>
 
+    <section class="panel">
+        <div class="form-grid">
+            <div>
+                <small class="muted">Praktisi</small>
+                <p>
+                    <strong>{{ $assignedPractitioner->name ?? 'Belum ditugaskan' }}</strong>
+                </p>
+            </div>
+
+            <div>
+                <small class="muted">Mitra</small>
+                <p>
+                    <strong>{{ $assignedPartner->name ?? 'Belum ditugaskan' }}</strong>
+                </p>
+            </div>
+        </div>
+    </section>
+
     @if(in_array(auth()->user()->role, ['super_admin', 'admin_pijar_suar']))
         <form class="panel form-grid" method="post" action="{{ route('portal.submissions.decide', $item->id) }}">
             @csrf
@@ -53,6 +72,8 @@
     @if($item->approval_status === 'approved' && in_array(auth()->user()->role, ['super_admin', 'admin_pijar_suar', 'admin_kerma']))
         <section class="form-grid">
             @foreach(['practitioner' => $practitioners, 'partner' => $partners] as $kind => $options)
+                @continue($kind === 'practitioner' && $item->program_type !== 'SUAR')
+
                 <form class="panel" method="post" action="{{ route('portal.submissions.assign', $item->id) }}">
                     @csrf
                     @method('PATCH')

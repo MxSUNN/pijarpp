@@ -23,7 +23,7 @@ class DatabaseSeeder extends Seeder
             ],
             [
                 'name' => 'Dimas Wiratama, M.T.',
-                'study_program' => 'Manajemen',
+                'study_program' => 'Business Information System',
                 'institution' => 'Universitas Nusantara',
                 'contact' => 'dimas@example.test',
                 'is_active' => 1,

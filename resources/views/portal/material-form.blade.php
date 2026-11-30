@@ -1,3 +1,4 @@
+
 @extends('layouts.portal')
 
 @section('title', 'Laporan Bahan Mengajar')
@@ -8,7 +9,13 @@
     <h1 class="title">{{ $submission->course_name }}</h1>
 
     @if($material?->status === 'revision_required')
-        <div class="flash" style="background:#fff0e2">Laporan perlu direvisi.</div>
+        <div class="flash" style="background:#fff0e2">
+            Laporan perlu direvisi.
+
+            @if($material->review_note)
+                Catatan peninjau: {{ $material->review_note }}
+            @endif
+        </div>
     @endif
 
     <form class="panel form-grid" method="post" action="{{ route('portal.materials.save', $submission->id) }}">

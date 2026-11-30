@@ -1,3 +1,4 @@
+
 @extends('layouts.portal')
 
 @section('title', 'Data ' . ucfirst($type))
@@ -24,10 +25,10 @@
                             <td>
                                 <strong>{{ $x->name }}</strong>
                                 <br>
-                                <small>{{ $x->contact ?? '—' }}</small>
+                                <small>{{ $x->contact ?? 'â€”' }}</small>
                             </td>
-                            <td>{{ $x->institution ?? $x->study_program ?? '—' }}</td>
-                            <td>{{ $x->competencies ?? $x->industry ?? '—' }}</td>
+                            <td>{{ $x->institution ?? $x->study_program ?? 'â€”' }}</td>
+                            <td>{{ $x->competencies ?? $x->industry ?? 'â€”' }}</td>
                             <td>
                                 <span class="badge">{{ $x->is_active ? 'Aktif' : 'Nonaktif' }}</span>
                             </td>
@@ -60,7 +61,9 @@
                 <input
                     class="input"
                     name="{{ $k }}"
-                    @if($k === 'name') required @endif
+                    @if($k === 'name' || ($k === 'study_program' && $type === 'lecturers'))
+                        required
+                    @endif
                 >
             </label>
         @endforeach
