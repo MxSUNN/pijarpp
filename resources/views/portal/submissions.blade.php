@@ -17,7 +17,7 @@
 
         <select name="status">
             <option value="">Semua status</option>
-            @foreach(['submitted', 'under_review', 'revision_required', 'rejected', 'approved'] as $s)
+            @foreach(['submitted', 'under_review', 'revision_required',  'approved'] as $s)
                 <option @selected(request('status') === $s)>{{ $s }}</option>
             @endforeach
         </select>

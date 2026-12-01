@@ -5,7 +5,7 @@
 
 @section('content')
 
-    <p class="eyebrow">RINGKASAN PORTAL</p>
+    <p class="eyebrow">RINGKASAN AKADEMIK</p>
 
     <h1 class="title">Dashboard</h1>
 

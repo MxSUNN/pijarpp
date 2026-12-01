@@ -31,7 +31,7 @@
             </a>
         @else
             <a class="btn orange" href="{{ route('login') }}" style="margin-top:24px">
-                Masuk Portal
+                Masuk 
             </a>
         @endauth
 

@@ -19,7 +19,7 @@
 
             @csrf
 
-            <p class="eyebrow">PORTAL AKADEMIK</p>
+            <p class="eyebrow">LOGIN AKADEMIK</p>
 
             <h1 class="title">Masuk ke PIJAR–SUAR</h1>
 
