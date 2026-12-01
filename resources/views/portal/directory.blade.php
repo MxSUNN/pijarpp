@@ -25,10 +25,10 @@
                             <td>
                                 <strong>{{ $x->name }}</strong>
                                 <br>
-                                <small>{{ $x->contact ?? 'â€”' }}</small>
+                                <small>{{ $x->contact ?? '-' }}</small>
                             </td>
-                            <td>{{ $x->institution ?? $x->study_program ?? 'â€”' }}</td>
-                            <td>{{ $x->competencies ?? $x->industry ?? 'â€”' }}</td>
+                            <td>{{ $x->institution ?? $x->study_program ?? '-' }}</td>
+                            <td>{{ $x->competencies ?? $x->industry ?? '-' }}</td>
                             <td>
                                 <span class="badge">{{ $x->is_active ? 'Aktif' : 'Nonaktif' }}</span>
                             </td>
