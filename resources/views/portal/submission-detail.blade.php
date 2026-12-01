@@ -56,7 +56,6 @@
                 <select name="approval_status">
                     <option value="approved">Approved</option>
                     <option value="revision_required">Revision Required</option>
-                    <option value="rejected">Rejected</option>
                 </select>
             </label>
 
