@@ -104,9 +104,9 @@ class PortalController extends Controller
                     ->where('study_program', $user->study_program),
             ],
 
-            'topic' => 'required',
-            'practitioner_competency' => 'required',
-            'practitioner_qualification' => 'required',
+            'topic' => 'nullable',
+            'practitioner_competency' => 'nullable',
+            'practitioner_qualification' => 'nullable',
             'partner_needs' => 'nullable',
             'estimated_schedule' => 'nullable|date',
             'notes' => 'nullable',

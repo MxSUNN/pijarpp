@@ -169,18 +169,15 @@
             ['practitioner_qualification', 'Kualifikasi praktisi'],
             ['partner_needs', 'Kebutuhan mitra'],
             ['notes', 'Catatan'],
-        ] as $f)
+        ] as [$field, $label])
             <label class="wide">
-                <span>{{ $f[1] }}</span>
-
+                <span>{{ $label }}</span>
                 <textarea
-                    name="{{ $f[0] }}"
-                    @if(in_array($f[0], ['topic', 'practitioner_competency', 'practitioner_qualification']))
-                        required
-                    @endif
-                >{{ old($f[0]) }}</textarea>
+                    name="{{ $field }}"
+                    placeholder="Masukkan {{ strtolower($label) }}..."
+                >{{ old($field) }}</textarea>
 
-                @error($f[0])
+                @error($field)
                     <small class="error">{{ $message }}</small>
                 @enderror
             </label>

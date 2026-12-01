@@ -23,7 +23,7 @@ class DatabaseSeeder extends Seeder
             ],
             [
                 'name' => 'Dimas Wiratama, M.T.',
-                'study_program' => 'Business Information System',
+                'study_program' => 'Manajemen',
                 'institution' => 'Universitas Nusantara',
                 'contact' => 'dimas@example.test',
                 'is_active' => 1,
@@ -59,7 +59,7 @@ class DatabaseSeeder extends Seeder
             ['Aulia Prameswari', 'admin@pijar.demo', 'admin_pijar_suar', null, null],
             ['Nadia Mahendra', 'kerma@pijar.demo', 'admin_kerma', null, null],
             ['Dr. Rina Kusuma', 'kaprodi@pijar.demo', 'kaprodi', 'Business Information System', $rinaId],
-            ['Dimas Wiratama, M.T.', 'dosen@pijar.demo', 'dosen', 'Business Information System', $dimasId],
+            ['Dimas Wiratama, M.T.', 'dosen@pijar.demo', 'dosen', 'Manajemen', $dimasId],
             ['Dr. Ladesh Kotno', 'kaprodi1@pijar.demo', 'kaprodi', 'Informatic', $ladeshId],
         ];
 
