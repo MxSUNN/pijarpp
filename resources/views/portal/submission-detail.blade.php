@@ -28,6 +28,34 @@
         </div>
     </section>
 
+    {{-- GOOGLE DRIVE LINK --}}
+    <section class="panel">
+        <div>
+            <small class="muted">Dokumen RPS & SILABUS (Google Drive)</small>
+            <p>
+                @if(!empty($item->drive_link))
+                    <a href="{{ $item->drive_link }}"
+                target="_blank"
+                rel="noopener noreferrer"
+                style="
+                    display: inline-block;
+                    padding: 10px 18px;
+                    background-color: #14532D;
+                    color: #FFFFFF;
+                    text-decoration: none;
+                    border-radius: 8px;
+                    font-weight: 600;
+                    transition: background-color 0.2s ease;
+                ">
+    Buka Google Drive
+</a>
+                @else
+                    <strong>Belum ada link Google Drive</strong>
+                @endif
+            </p>
+        </div>
+    </section>
+
     <section class="panel">
         <div class="form-grid">
             <div>
