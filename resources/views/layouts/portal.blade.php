@@ -6,7 +6,7 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width,initial-scale=1">
 
-    <title>@yield('title','PIJARâ€“SUAR')</title>
+    <title>@yield('title','PIJAR–SUAR')</title>
 
     @vite([
         'resources/css/app.css',
@@ -50,7 +50,7 @@
         <aside class="sidebar">
 
             <div class="brand">
-                PIJAR<span>â€“SUAR</span>
+                PIJAR<span>-SUAR</span>
             </div>
 
             <p style="color:#a9c4b4;font-size:12px">
