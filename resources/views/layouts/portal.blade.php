@@ -85,30 +85,34 @@
                     </a>
                 @endif
 
-                {{-- Pelaporan Bahan Mengajar --}}
+        
+       {{-- Pelaporan Bahan Mengajar & khusus kerma ngga ada--}}
+                  @if (auth()->user()->role !== 'admin_kerma')
                 <a
+              
                     class="{{ request()->routeIs('portal.materials*') ? 'active' : '' }}"
                     href="{{ route('portal.materials') }}"
                 >
                     Pelaporan Bahan Mengajar
                 </a>
+                 @endif
 
                 {{-- Monitoring Pengajuan --}}
                 <a
+
                     class="{{ request()->routeIs('portal.submissions') || request()->routeIs('portal.submissions.show') ? 'active' : '' }}"
                     href="{{ route('portal.submissions') }}"
                 >
                     Monitoring Pengajuan
                 </a>
 
-                {{-- Dokumen --}}
+                {{-- Panduan --}}
                 <a
                     class="{{ request()->routeIs('portal.documents*') ? 'active' : '' }}"
                     href="{{ route('portal.documents') }}"
                 >
-                    Dokumen
+                    Panduan
                 </a>
-
                 {{-- Super Admin dan Admin PIJAR-SUAR --}}
                 @if(in_array(auth()->user()->role, ['super_admin', 'admin_pijar_suar']))
                     <a href="{{ route('portal.directory', 'lecturers') }}">

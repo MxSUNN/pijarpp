@@ -1,9 +1,6 @@
 @extends('layouts.portal')
 
-@section('title', 'Dokumen')
-
-@section('content')
-    <p class="eyebrow">PUSAT DOKUMEN</p>
+@section('title', 'panduan')>PUSAT DOKUMEN</p>
 
     <h1 class="title">Dokumen Akademik dan Praktisi</h1>
 

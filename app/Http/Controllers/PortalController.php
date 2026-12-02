@@ -367,7 +367,7 @@ class PortalController extends Controller
     }
 
     /* ------------------------------------------------------------------
-     | Dokumen
+     | Panduan
      * ------------------------------------------------------------------ */
 
     public function documents()
