@@ -156,7 +156,7 @@ class DatabaseSeeder extends Seeder
                 'title' => 'Panduan Program PIJAR–SUAR',
                 'category' => 'Panduan Akademik',
                 'drive_url' => 'https://drive.google.com/',
-                'description' => 'Dokumen referensi program.',
+                'description' => 'Panduan referensi program.',
                 'created_at' => $now,
                 'updated_at' => $now,
             ],
