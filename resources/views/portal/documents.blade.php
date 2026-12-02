@@ -1,7 +1,10 @@
 @extends('layouts.portal')
 
-@section('title', 'panduan')>PUSAT DOKUMEN</p>
+@section('title', 'panduan')
 
+@section('content')
+    <p>PUSAT DOKUMEN</p>
+    
     <h1 class="title">Dokumen Akademik dan Praktisi</h1>
 
     <div class="grid">
