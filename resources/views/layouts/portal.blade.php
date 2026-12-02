@@ -183,7 +183,7 @@
 
                     <form method="post" action="{{ route('logout') }}">
                         @csrf
-                        <button class="topbar-logout" type="submit">Keluar</button>
+                        <button class="topbar-logout" type="submit">Log out</button>
                     </form>
                 </div>
 
