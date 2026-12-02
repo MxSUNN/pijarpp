@@ -1,3 +1,4 @@
+
 @extends('layouts.portal')
 
 @section('title', 'Monitoring Pengajuan')
@@ -17,12 +18,23 @@
 
         <select name="status">
             <option value="">Semua status</option>
-            @foreach(['submitted', 'under_review', 'revision_required',  'approved'] as $s)
-                <option @selected(request('status') === $s)>{{ $s }}</option>
+            @foreach(['submitted', 'under_review', 'revision_required', 'approved'] as $s)
+                <option value="{{ $s }}" @selected(request('status') === $s)>
+                    {{ $s }}
+                </option>
             @endforeach
         </select>
 
-        <button class="btn primary">Filter</button>
+        <select name="per_page">
+            <option value="5" @selected(request('per_page', 10) == 5)>
+                5 per halaman
+            </option>
+            <option value="10" @selected(request('per_page', 10) == 10)>
+                10 per halaman
+            </option>
+        </select>
+
+        <button class="btn primary" type="submit">Filter</button>
     </form>
 
     <section class="panel">
