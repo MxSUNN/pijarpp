@@ -156,28 +156,32 @@
             {{-- TOPBAR --}}
             <header class="topbar">
 
-                <button class="btn secondary mobile" data-menu>
-                    Menu
-                </button>
+                <div class="topbar-left">
+                    <button class="topbar-menu mobile" data-menu aria-label="Buka menu">
+                        <span aria-hidden="true">☰</span>
+                    </button>
 
-                <div>
-                    <strong>
-                        {{auth()->user()->name}}
-                    </strong>
-
-                    <small class="muted" style="display:block">
-                        {{str_replace('_',' ',auth()->user()->role)}}
-                    </small>
+                    <div class="topbar-page">
+                        <span>PIJAR-SUAR</span>
+                        <strong>@yield('title', 'Dashboard')</strong>
+                    </div>
                 </div>
 
-                {{-- Logout --}}
-                <form method="post" action="{{route('logout')}}">
-                    @csrf
+                <div class="topbar-user">
+                    <div class="topbar-avatar" aria-hidden="true">
+                        {{ strtoupper(substr(auth()->user()->name, 0, 1)) }}
+                    </div>
 
-                    <button class="btn secondary">
-                        Keluar
-                    </button>
-                </form>
+                    <div class="topbar-profile">
+                        <strong>{{ auth()->user()->name }}</strong>
+                        <small>{{ ucwords(str_replace('_', ' ', auth()->user()->role)) }}</small>
+                    </div>
+
+                    <form method="post" action="{{ route('logout') }}">
+                        @csrf
+                        <button class="topbar-logout" type="submit">Keluar</button>
+                    </form>
+                </div>
 
             </header>
 
