@@ -1,4 +1,3 @@
-
 <!doctype html>
 <html lang="id">
 
@@ -57,15 +56,124 @@
                 Sistem Informasi Praktisi Mengajar
             </p>
 
+            @php
+                $role = auth()->user()->role;
+                $urlNow = request()->url();
+
+                $urlLecturers = route('portal.directory', 'lecturers');
+                $urlPractitioners = route('portal.directory', 'practitioners');
+                $urlPartners = route('portal.directory', 'partners');
+                $urlUsers = route('portal.administration', 'users');
+                $urlRecap = route('portal.administration', 'recap');
+
+                // Hak akses per grup
+                $canLihatDosenPraktisi = in_array($role, ['super_admin', 'admin_pijar_suar']);
+                $canLihatMitra = in_array($role, ['super_admin', 'admin_kerma']);
+                $canKelolaUser = $role === 'super_admin';
+                $canLihatRekap = $role === 'super_admin';
+                $canLihatMateri = $role !== 'admin_kerma';
+                $canLihatAkun = $canLihatDosenPraktisi || $canLihatMitra || $canKelolaUser;
+
+                // Dropdown otomatis terbuka kalau sedang di salah satu halaman di dalamnya
+                $monitoringOpen = request()->routeIs('portal.submissions', 'portal.submissions.show', 'portal.materials*')
+                    || $urlNow === $urlRecap;
+
+                $akunOpen = in_array($urlNow, [$urlLecturers, $urlPractitioners, $urlPartners, $urlUsers], true);
+            @endphp
+
             <nav class="nav">
 
-                {{-- Dashboard --}}
+                {{-- 1. Dashboard --}}
                 <a
                     class="{{ request()->routeIs('portal.dashboard*') ? 'active' : '' }}"
                     href="{{ route('portal.dashboard') }}"
                 >
                     Dashboard
                 </a>
+
+                {{-- 2. Monitoring Pengajuan (dropdown) --}}
+                <details class="nav-group" @if($monitoringOpen) open @endif>
+                    <summary>Monitoring Pengajuan</summary>
+
+                    <div class="nav-sub">
+
+                        <a
+                            class="{{ request()->routeIs('portal.submissions', 'portal.submissions.show') ? 'active' : '' }}"
+                            href="{{ route('portal.submissions') }}"
+                        >
+                            Daftar Pengajuan
+                        </a>
+
+                        {{-- Pelaporan Bahan Mengajar (khusus Kerma tidak ada) --}}
+                        @if($canLihatMateri)
+                            <a
+                                class="{{ request()->routeIs('portal.materials*') ? 'active' : '' }}"
+                                href="{{ route('portal.materials') }}"
+                            >
+                                Pelaporan Bahan Mengajar
+                            </a>
+                        @endif
+
+                        {{-- Rekapitulasi (khusus Super Admin) --}}
+                        @if($canLihatRekap)
+                            <a
+                                class="{{ $urlNow === $urlRecap ? 'active' : '' }}"
+                                href="{{ $urlRecap }}"
+                            >
+                                Rekapitulasi
+                            </a>
+                        @endif
+
+                    </div>
+                </details>
+
+                {{-- 3. Akun & User (dropdown) --}}
+                @if($canLihatAkun)
+                    <details class="nav-group" @if($akunOpen) open @endif>
+                        <summary>Akun &amp; User</summary>
+
+                        <div class="nav-sub">
+
+                            {{-- Khusus Super Admin --}}
+                            @if($canKelolaUser)
+                                <a
+                                    class="{{ $urlNow === $urlUsers ? 'active' : '' }}"
+                                    href="{{ $urlUsers }}"
+                                >
+                                    Pengguna &amp; Role
+                                </a>
+                            @endif
+
+                            {{-- Super Admin dan Admin PIJAR-SUAR --}}
+                            @if($canLihatDosenPraktisi)
+                                <a
+                                    class="{{ $urlNow === $urlLecturers ? 'active' : '' }}"
+                                    href="{{ $urlLecturers }}"
+                                >
+                                    Data Dosen
+                                </a>
+
+                                <a
+                                    class="{{ $urlNow === $urlPractitioners ? 'active' : '' }}"
+                                    href="{{ $urlPractitioners }}"
+                                >
+                                    Data Praktisi
+                                </a>
+                            @endif
+
+                            {{-- Super Admin dan Admin KERMA --}}
+                            @if($canLihatMitra)
+                                <a
+                                    class="{{ $urlNow === $urlPartners ? 'active' : '' }}"
+                                    href="{{ $urlPartners }}"
+                                >
+                                    Data Mitra
+                                </a>
+                            @endif
+
+                        </div>
+                    </details>
+                @endif
 
                 {{-- Jadwal Perkuliahan --}}
                 <a
@@ -76,7 +184,7 @@
                 </a>
 
                 {{-- Buat Pengajuan (khusus Kaprodi) --}}
-                @if(auth()->user()->role === 'kaprodi')
+                @if($role === 'kaprodi')
                     <a
                         class="{{ request()->routeIs('portal.submissions.create') ? 'active' : '' }}"
                         href="{{ route('portal.submissions.create') }}"
@@ -85,27 +193,6 @@
                     </a>
                 @endif
 
-        
-       {{-- Pelaporan Bahan Mengajar & khusus kerma ngga ada--}}
-                  @if (auth()->user()->role !== 'admin_kerma')
-                <a
-              
-                    class="{{ request()->routeIs('portal.materials*') ? 'active' : '' }}"
-                    href="{{ route('portal.materials') }}"
-                >
-                    Pelaporan Bahan Mengajar
-                </a>
-                 @endif
-
-                {{-- Monitoring Pengajuan --}}
-                <a
-
-                    class="{{ request()->routeIs('portal.submissions') || request()->routeIs('portal.submissions.show') ? 'active' : '' }}"
-                    href="{{ route('portal.submissions') }}"
-                >
-                    Monitoring Pengajuan
-                </a>
-
                 {{-- Panduan --}}
                 <a
                     class="{{ request()->routeIs('portal.documents*') ? 'active' : '' }}"
@@ -113,39 +200,20 @@
                 >
                     Panduan
                 </a>
-                {{-- Super Admin dan Admin PIJAR-SUAR --}}
-                @if(in_array(auth()->user()->role, ['super_admin', 'admin_pijar_suar']))
-                    <a href="{{ route('portal.directory', 'lecturers') }}">
-                        Data Dosen
-                    </a>
-
-                    <a href="{{ route('portal.directory', 'practitioners') }}">
-                        Data Praktisi
-                    </a>
-                @endif
-
-                {{-- Super Admin dan Admin KERMA --}}
-                @if(in_array(auth()->user()->role, ['super_admin', 'admin_kerma']))
-                    <a href="{{ route('portal.directory', 'partners') }}">
-                        Data Mitra
-                    </a>
-                @endif
 
                 {{-- Khusus Super Admin --}}
-                @if(auth()->user()->role === 'super_admin')
-                    <a href="{{ route('portal.administration', 'users') }}">
-                        Pengguna & Role
-                    </a>
-
-                    <a href="{{ route('portal.administration', 'master') }}">
+                @if($role === 'super_admin')
+                    <a
+                        class="{{ $urlNow === route('portal.administration', 'master') ? 'active' : '' }}"
+                        href="{{ route('portal.administration', 'master') }}"
+                    >
                         Data Master
                     </a>
 
-                    <a href="{{ route('portal.administration', 'recap') }}">
-                        Rekapitulasi
-                    </a>
-
-                    <a href="{{ route('portal.administration', 'audit') }}">
+                    <a
+                        class="{{ $urlNow === route('portal.administration', 'audit') ? 'active' : '' }}"
+                        href="{{ route('portal.administration', 'audit') }}"
+                    >
                         Audit Log
                     </a>
                 @endif

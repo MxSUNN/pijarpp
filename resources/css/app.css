@@ -140,7 +140,49 @@
         color: var(--color-ink);
         font-weight: 800;
     }
+    /* ---------- Dropdown Sidebar ---------- */
 
+    .nav-group summary {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        padding: 11px 13px;
+        border-radius: 10px;
+        color: #d8e6dd;
+        font-size: 14px;
+        cursor: pointer;
+        list-style: none;
+    }
+
+    .nav-group summary::-webkit-details-marker {
+        display: none;
+    }
+
+    .nav-group summary::after {
+        content: "▾";
+        transition: transform 0.2s;
+    }
+
+    .nav-group[open] summary::after {
+        transform: rotate(180deg);
+    }
+
+    .nav-group summary:hover {
+        background: rgba(255, 255, 255, 0.08);
+    }
+
+    .nav-sub {
+        display: grid;
+        gap: 4px;
+        margin: 4px 0 6px 14px;
+        padding-left: 10px;
+        border-left: 2px solid rgba(255, 255, 255, 0.15);
+    }
+
+    .nav-sub a {
+        font-size: 13px;
+    }
+    
     /* ---------- Topbar ---------- */
 
     .topbar {
