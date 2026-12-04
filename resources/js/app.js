@@ -1,4 +1,38 @@
 import './bootstrap';
+import Chart from 'chart.js/auto';
+
+/* ==========================================================
+   Grafik dashboard (lihat dashboard/partials/charts.blade.php)
+========================================================== */
+
+// Hijau muda transparan: isi semi-transparan, garis tepi hijau muda solid.
+const hijau = '74, 196, 120'; // #4AC478
+const hijauIsi = `rgba(${hijau}, 0.4)`;
+const hijauGaris = `rgb(${hijau})`;
+// Irisan pie: hijau muda yang sama dengan tingkat transparansi berbeda supaya tetap bisa dibedakan.
+const warnaGrafik = [0.7, 0.5, 0.35, 0.25, 0.17, 0.1].map((a) => `rgba(${hijau}, ${a})`);
+
+document.querySelectorAll('canvas[data-chart]').forEach((canvas) => {
+    const jenis = canvas.dataset.chart;
+    const labels = JSON.parse(canvas.dataset.labels || '[]');
+    const data = JSON.parse(canvas.dataset.values || '[]');
+
+    const dataset = jenis === 'bar'
+        ? { label: 'Pengajuan', data, backgroundColor: hijauIsi, borderColor: hijauGaris, borderWidth: 2, borderRadius: 6, maxBarThickness: 48 }
+        : { data, backgroundColor: warnaGrafik, borderColor: hijauGaris, borderWidth: 1.5 };
+
+    new Chart(canvas, {
+        type: jenis,
+        data: { labels, datasets: [dataset] },
+        options: {
+            maintainAspectRatio: false,
+            plugins: { legend: { display: jenis !== 'bar', position: 'bottom' } },
+            scales: jenis === 'bar'
+                ? { y: { beginAtZero: true, ticks: { precision: 0 } } }
+                : {},
+        },
+    });
+});
 
 /* ==========================================================
    Menu sidebar (mobile)

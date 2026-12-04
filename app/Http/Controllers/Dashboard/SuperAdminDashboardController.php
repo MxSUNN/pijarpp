@@ -9,9 +9,15 @@ class SuperAdminDashboardController extends BaseDashboardController
 {
     public function index(Request $request)
     {
+        $query = $this->submissionsQuery($request);
+
         return view('dashboard.super_admin', $this->baseData($request) + [
             'totalUsers'  => DB::table('users')->count(),
             'recentAudit' => DB::table('audit_logs')->latest()->limit(5)->get(),
+            'charts' => [
+                'bar' => $this->groupedChart($query, 'study_program', 'Pengajuan per Program Studi', 'Tanpa prodi'),
+                'pie' => $this->statusChart($query),
+            ],
         ]);
     }
 }

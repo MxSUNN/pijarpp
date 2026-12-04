@@ -9,6 +9,8 @@ class AdminPijarSuarDashboardController extends BaseDashboardController
 {
     public function index(Request $request)
     {
+        $query = $this->submissionsQuery($request);
+
         return view('dashboard.admin_pijar_suar', $this->baseData($request) + [
             // Pengajuan yang menunggu keputusan
             'pending' => DB::table('submissions')
@@ -16,6 +18,10 @@ class AdminPijarSuarDashboardController extends BaseDashboardController
                 ->latest()
                 ->limit(5)
                 ->get(),
+            'charts' => [
+                'bar' => $this->groupedChart($query, 'study_program', 'Pengajuan per Program Studi', 'Tanpa prodi'),
+                'pie' => $this->statusChart($query),
+            ],
         ]);
     }
 }

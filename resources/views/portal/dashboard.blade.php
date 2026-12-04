@@ -1,4 +1,3 @@
-
 @extends('layouts.portal')
 
 @section('title', 'Dashboard')
@@ -21,6 +20,8 @@
             </article>
         @endforeach
     </div>
+
+    @include('dashboard.partials.charts')
 
     <section class="panel">
         <h2>Pengajuan terbaru</h2>
