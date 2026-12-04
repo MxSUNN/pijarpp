@@ -5,7 +5,7 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width,initial-scale=1">
 
-    <title>@yield('title','PIJAR–SUAR')</title>
+    <title>@yield('title','PIJAR–HUB')</title>
 
     @vite([
         'resources/css/app.css',
@@ -67,7 +67,7 @@
         <aside class="sidebar">
 
             <div class="brand">
-                PIJAR<span>-SUAR</span>
+                PIJAR<span>-HUB</span>
             </div>
 
             <p style="color:#a9c4b4;font-size:12px">
@@ -260,7 +260,7 @@
                     </button>
 
                     <div class="topbar-page">
-                        <span>PIJAR-SUAR</span>
+                        <span>PIJAR-HUB</span>
                         <strong>@yield('title', 'Dashboard')</strong>
                     </div>
                 </div>

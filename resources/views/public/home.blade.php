@@ -6,7 +6,7 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
 
-    <title>PIJAR–SUAR</title>
+    <title>PIJAR-HUB</title>
 
     @vite(['resources/css/app.css'])
 </head>
@@ -55,7 +55,7 @@
 
                     <div>
 
-                        <span class="badge">PIJAR–SUAR</span>
+                        <span class="badge">PIJAR–HUB</span>
 
                         <h3>{{ $x->course_name }}</h3>
 

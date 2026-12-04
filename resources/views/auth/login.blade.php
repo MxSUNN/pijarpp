@@ -6,7 +6,7 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
 
-    <title>Masuk · PIJAR–SUAR</title>
+    <title>Masuk · PIJAR–HUB</title>
 
     @vite(['resources/css/app.css'])
 </head>
@@ -21,7 +21,7 @@
 
             <p class="eyebrow">LOGIN AKADEMIK</p>
 
-            <h1 class="title">Masuk ke PIJAR–SUAR</h1>
+            <h1 class="title">Masuk ke PIJAR–HUB</h1>
 
             <p class="muted">
                 Gunakan akun internal sesuai peran Anda.
