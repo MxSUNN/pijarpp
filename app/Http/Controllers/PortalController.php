@@ -67,13 +67,43 @@ class PortalController extends Controller
     }
 
     
+
 public function submissions(Request $request)
 {
-    $query = $this->scopedByRole(DB::table('submissions'), $request);
+    // Query dasar dengan pembatasan berdasarkan role
+    $baseQuery = $this->scopedByRole(
+        DB::table('submissions'),
+        $request
+    );
 
+    // Admin Kerma hanya dapat melihat pengajuan yang disetujui
     if ($request->user()->role === 'admin_kerma') {
-        $query->where('approval_status', 'approved');
+        $baseQuery->where('approval_status', 'approved');
     }
+
+    // Menghitung total pengajuan dan jumlah setiap status
+    $counts = [
+        'total' => (clone $baseQuery)->count(),
+
+        'pending' => (clone $baseQuery)
+            ->where('approval_status', 'submitted')
+            ->count(),
+
+        'under_review' => (clone $baseQuery)
+            ->where('approval_status', 'under_review')
+            ->count(),
+
+        'approved' => (clone $baseQuery)
+            ->where('approval_status', 'approved')
+            ->count(),
+
+        'revision' => (clone $baseQuery)
+            ->where('approval_status', 'revision_required')
+            ->count(),
+    ];
+
+    // Query untuk tabel pengajuan
+    $query = clone $baseQuery;
 
     if ($request->filled('status')) {
         $query->where('approval_status', $request->status);
@@ -98,25 +128,39 @@ public function submissions(Request $request)
         'items' => $query->latest()
             ->paginate($perPage)
             ->withQueryString(),
+
+        'counts' => $counts,
     ]);
 }
+
  public function createSubmission(Request $r)
-    {
-        $user = $r->user();
+{
+    $user = $r->user();
 
-        return view('portal.submission-form', [
-            'lecturers' => DB::table('lecturers')
-                ->where('is_active', true)
-                ->where('study_program', $user->study_program)
-                ->orderBy('name')
-                ->get(),
+    $pairs = DB::table('course_lecturer')->get();
 
-            'courses' => DB::table('courses')
-                ->where('study_program', $user->study_program)
-                ->orderBy('course_name')
-                ->get(),
-        ]);
-    }
+    $courseLecturers = $pairs->groupBy('course_id')
+        ->map(fn ($g) => $g->pluck('lecturer_id')->values());
+
+    $lecturerCourses = $pairs->groupBy('lecturer_id')
+        ->map(fn ($g) => $g->pluck('course_id')->values());
+
+    return view('portal.submission-form', [
+        'lecturers' => DB::table('lecturers')
+            ->where('is_active', true)
+            ->where('study_program', $user->study_program)
+            ->orderBy('name')
+            ->get(),
+
+        'courses' => DB::table('courses')
+            ->where('study_program', $user->study_program)
+            ->orderBy('course_name')
+            ->get(),
+
+        'courseLecturers' => $courseLecturers,
+        'lecturerCourses' => $lecturerCourses,
+    ]);
+}
 
 public function storeSubmission(Request $r)
     {
@@ -220,7 +264,7 @@ public function storeSubmission(Request $r)
         $data = $request->validate([
             'approval_status' => [
                 'required',
-                Rule::in(['approved', 'rejected', 'revision_required']),
+                Rule::in(['approved', 'revision_required']),
             ],
             'decision_note' => 'required|min:5',
         ]);
@@ -583,9 +627,26 @@ public function storeSubmission(Request $r)
         $user = DB::table('users')->where('id', $id)->first();
         abort_unless($user, 404);
 
+        $courses = collect();
+        $selectedCourseIds = [];
+
+        if ($user->role === 'dosen' && $user->lecturer_id) {
+            $courses = DB::table('courses')
+                ->where('study_program', $user->study_program)
+                ->orderBy('course_name')
+                ->get();
+
+            $selectedCourseIds = DB::table('course_lecturer')
+                ->where('lecturer_id', $user->lecturer_id)
+                ->pluck('course_id')
+                ->all();
+        }
+
         return view('portal.user-edit', [
-            'user'  => $user,
-            'roles' => self::ROLES,
+            'user'              => $user,
+            'roles'             => self::ROLES,
+            'courses'           => $courses,
+            'selectedCourseIds' => $selectedCourseIds,
         ]);
     }
 
@@ -601,7 +662,15 @@ public function storeSubmission(Request $r)
             'role'          => ['nullable', Rule::in(self::ROLES)],
             'study_program' => 'nullable',
             'lecturer_id'   => 'nullable|integer',
+            'course_ids'    => 'nullable|array|max:4',
+            'course_ids.*'  => 'integer|exists:courses,id',
+        ], [
+            'course_ids.max' => 'Satu dosen maksimal mengampu 4 mata kuliah.',
         ]);
+
+        // course_ids bukan kolom di tabel users, jadi dikeluarkan dulu
+        $courseIds = $data['course_ids'] ?? [];
+        unset($data['course_ids']);
 
         // Password hanya diganti kalau kolomnya diisi
         if (!empty($data['password'])) {
@@ -616,6 +685,24 @@ public function storeSubmission(Request $r)
         }
 
         DB::table('users')->where('id', $id)->update($data + ['updated_at' => now()]);
+
+        // Simpan mata kuliah yang diampu dosen
+        if ($request->boolean('has_courses') && !empty($data['lecturer_id'])) {
+            DB::transaction(function () use ($data, $courseIds) {
+                DB::table('course_lecturer')
+                    ->where('lecturer_id', $data['lecturer_id'])
+                    ->delete();
+
+                foreach (array_unique($courseIds) as $courseId) {
+                    DB::table('course_lecturer')->insert([
+                        'course_id'   => $courseId,
+                        'lecturer_id' => $data['lecturer_id'],
+                        'created_at'  => now(),
+                        'updated_at'  => now(),
+                    ]);
+                }
+            });
+        }
 
         $this->audit(
             $request,

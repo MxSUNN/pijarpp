@@ -117,7 +117,7 @@
         {{-- LECTURER --}}
         <label>
             <span>Dosen</span>
-            <select class="input" name="lecturer_id" required>
+            <select class="input" name="lecturer_id" id="lecturer_id" required>
                 <option value="">-- Pilih Dosen --</option>
 
                 @foreach($lecturers as $x)
@@ -191,11 +191,16 @@
     </form>
 
     {{-- AUTOMATIC COURSE INFORMATION --}}
-    <script>
+        <script>
         document.addEventListener('DOMContentLoaded', function () {
             const courseSelect = document.getElementById('course_id');
+            const lecturerSelect = document.getElementById('lecturer_id');
             const courseCode = document.getElementById('course_code');
             const credits = document.getElementById('credits');
+
+            // Pasangan matkul-dosen dari tabel course_lecturer
+            const courseLecturers = @json($courseLecturers);
+            const lecturerCourses = @json($lecturerCourses);
 
             function updateCourseDetails() {
                 const selectedOption =
@@ -211,10 +216,68 @@
                 credits.value = selectedOption.dataset.credits || '';
             }
 
-            courseSelect.addEventListener('change', updateCourseDetails);
+            function setVisible(option, visible) {
+                option.hidden = !visible;
+                option.disabled = !visible;
+            }
 
-            // Restore values after validation errors
+            // Persempit pilihan dosen sesuai matkul, dan matkul sesuai dosen
+            function filterOptions() {
+                const c = courseSelect.value;
+                const l = lecturerSelect.value;
+
+                Array.from(lecturerSelect.options).forEach(function (opt) {
+                    if (!opt.value) return;
+                    const allowed = courseLecturers[c] || [];
+                    setVisible(opt, !c || allowed.map(Number).includes(Number(opt.value)));
+                });
+
+                Array.from(courseSelect.options).forEach(function (opt) {
+                    if (!opt.value) return;
+                    const allowed = lecturerCourses[l] || [];
+                    setVisible(opt, !l || allowed.map(Number).includes(Number(opt.value)));
+                });
+            }
+
+            courseSelect.addEventListener('change', function () {
+                const c = courseSelect.value;
+
+                // Reset dosen kalau dosen yang terpilih tidak mengampu matkul ini
+                if (c && lecturerSelect.value) {
+                    const allowed = (courseLecturers[c] || []).map(Number);
+                    if (!allowed.includes(Number(lecturerSelect.value))) {
+                        lecturerSelect.value = '';
+                    }
+                }
+
+                updateCourseDetails();
+                filterOptions();
+            });
+
+            lecturerSelect.addEventListener('change', function () {
+                const l = lecturerSelect.value;
+
+                if (l) {
+                    const allowed = (lecturerCourses[l] || []).map(Number);
+
+                    // Reset matkul kalau matkul yang terpilih bukan milik dosen ini
+                    if (courseSelect.value && !allowed.includes(Number(courseSelect.value))) {
+                        courseSelect.value = '';
+                    }
+
+                    // Dosen hanya punya 1 matkul: langsung terisi otomatis
+                    if (!courseSelect.value && allowed.length === 1) {
+                        courseSelect.value = String(allowed[0]);
+                    }
+                }
+
+                updateCourseDetails();
+                filterOptions();
+            });
+
+            // Jalankan saat halaman dibuka (termasuk setelah error validasi)
             updateCourseDetails();
+            filterOptions();
         });
     </script>
 @endsection
