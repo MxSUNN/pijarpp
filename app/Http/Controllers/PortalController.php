@@ -67,13 +67,43 @@ class PortalController extends Controller
     }
 
     
+
 public function submissions(Request $request)
 {
-    $query = $this->scopedByRole(DB::table('submissions'), $request);
+    // Query dasar dengan pembatasan berdasarkan role
+    $baseQuery = $this->scopedByRole(
+        DB::table('submissions'),
+        $request
+    );
 
+    // Admin Kerma hanya dapat melihat pengajuan yang disetujui
     if ($request->user()->role === 'admin_kerma') {
-        $query->where('approval_status', 'approved');
+        $baseQuery->where('approval_status', 'approved');
     }
+
+    // Menghitung total pengajuan dan jumlah setiap status
+    $counts = [
+        'total' => (clone $baseQuery)->count(),
+
+        'pending' => (clone $baseQuery)
+            ->where('approval_status', 'submitted')
+            ->count(),
+
+        'under_review' => (clone $baseQuery)
+            ->where('approval_status', 'under_review')
+            ->count(),
+
+        'approved' => (clone $baseQuery)
+            ->where('approval_status', 'approved')
+            ->count(),
+
+        'revision' => (clone $baseQuery)
+            ->where('approval_status', 'revision_required')
+            ->count(),
+    ];
+
+    // Query untuk tabel pengajuan
+    $query = clone $baseQuery;
 
     if ($request->filled('status')) {
         $query->where('approval_status', $request->status);
@@ -98,8 +128,11 @@ public function submissions(Request $request)
         'items' => $query->latest()
             ->paginate($perPage)
             ->withQueryString(),
+
+        'counts' => $counts,
     ]);
 }
+
  public function createSubmission(Request $r)
 {
     $user = $r->user();
@@ -231,7 +264,7 @@ public function storeSubmission(Request $r)
         $data = $request->validate([
             'approval_status' => [
                 'required',
-                Rule::in(['approved', 'rejected', 'revision_required']),
+                Rule::in(['approved', 'revision_required']),
             ],
             'decision_note' => 'required|min:5',
         ]);
