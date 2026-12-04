@@ -99,6 +99,14 @@ Route::middleware('auth')->prefix('dashboard')->name('portal.')->group(function 
         ->middleware('role:super_admin,admin_pijar_suar,admin_kerma')
         ->name('directory.save');
 
+            Route::get('/data/{type}/{id}/edit', [PortalController::class, 'editDirectory'])
+        ->middleware('role:super_admin,admin_pijar_suar,admin_kerma')
+        ->name('directory.edit');
+
+    Route::patch('/data/{type}/{id}/status', [PortalController::class, 'toggleDirectory'])
+        ->middleware('role:super_admin,admin_pijar_suar,admin_kerma')
+        ->name('directory.toggle');
+
     // Jadwal
     Route::get('/jadwal', [PortalController::class, 'schedules'])
         ->name('schedules');
@@ -133,6 +141,18 @@ Route::middleware('auth')->prefix('dashboard')->name('portal.')->group(function 
         ->middleware('role:super_admin')
         ->name('administration.save');
 
+            Route::get('/administrasi/{type}/{id}/edit', [PortalController::class, 'editAdministration'])
+        ->middleware('role:super_admin')
+        ->name('administration.edit');
+
+    Route::put('/administrasi/{type}/{id}', [PortalController::class, 'updateAdministration'])
+        ->middleware('role:super_admin')
+        ->name('administration.update');
+
+    Route::patch('/administrasi/{type}/{id}/status', [PortalController::class, 'toggleAdministration'])
+        ->middleware('role:super_admin')
+        ->name('administration.toggle');
+        
     // Dokumen
     Route::get('/dokumen', [PortalController::class, 'documents'])
         ->name('documents');

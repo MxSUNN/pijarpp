@@ -8,30 +8,94 @@
     <h1 class="title">{{ ucfirst($type) }}</h1>
 
     <section class="panel">
-        <table>
-            <thead>
-                <tr>
-                    <th>Data</th>
-                    <th>Informasi</th>
-                    <th>Status / Nilai</th>
-                </tr>
-            </thead>
-            <tbody>
-                @foreach($items as $x)
+
+        @if($type === 'users')
+
+            {{-- Tabel khusus Pengguna & Role --}}
+            <div style="overflow:auto">
+                <table>
+                    <thead>
+                        <tr>
+                            <th>Nama</th>
+                            <th>Email</th>
+                            <th>Role</th>
+                            <th>Status</th>
+                            <th>Aksi</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach($items as $x)
+                            <tr @if(!$x->is_active) style="opacity:.6" @endif>
+                                <td><strong>{{ $x->name }}</strong></td>
+                                <td>{{ $x->email }}</td>
+                                <td>{{ $x->role }}</td>
+                                <td>
+                                    <span class="badge">{{ $x->is_active ? 'Aktif' : 'Nonaktif' }}</span>
+                                </td>
+                                <td>
+                                    <div style="display:flex;gap:6px;flex-wrap:wrap">
+                                        <a
+                                            class="btn secondary"
+                                            href="{{ route('portal.administration.edit', ['users', $x->id]) }}"
+                                        >
+                                            Edit
+                                        </a>
+
+                                        {{-- Akun sendiri tidak boleh dinonaktifkan --}}
+                                        @if((int) $x->id !== (int) auth()->id())
+                                            <form
+                                                method="post"
+                                                action="{{ route('portal.administration.toggle', ['users', $x->id]) }}"
+                                            >
+                                                @csrf
+                                                @method('PATCH')
+                                                <button
+                                                    class="btn secondary"
+                                                    type="submit"
+                                                    onclick="return confirm('Yakin ubah status akun ini?')"
+                                                >
+                                                    {{ $x->is_active ? 'Nonaktifkan' : 'Aktifkan' }}
+                                                </button>
+                                            </form>
+                                        @endif
+                                    </div>
+                                </td>
+                            </tr>
+                        @endforeach
+                    </tbody>
+                </table>
+            </div>
+
+        @else
+
+            {{-- Tabel umum: master, audit, rekap --}}
+            <table>
+                <thead>
                     <tr>
-                        <td>
-                            <strong>{{ $x->name ?? $x->study_program ?? $x->action }}</strong>
-                        </td>
-                        <td>
-                            {{ $x->email ?? $x->category ?? $x->subject ?? ('Total pengajuan: ' . $x->total) }}
-                        </td>
-                        <td>
-                            {{ $x->role ?? $x->details ?? $x->approved ?? ($x->is_active ? 'Aktif' : 'Nonaktif') }}
-                        </td>
+                        <th>Data</th>
+                        <th>Informasi</th>
+                        <th>Status / Nilai</th>
                     </tr>
-                @endforeach
-            </tbody>
-        </table>
+                </thead>
+                <tbody>
+                    @foreach($items as $x)
+                        <tr>
+                            <td>
+                                <strong>{{ $x->name ?? $x->study_program ?? $x->action }}</strong>
+                            </td>
+                            <td>
+                                {{ $x->email ?? $x->category ?? $x->subject ?? ('Total pengajuan: ' . $x->total) }}
+                            </td>
+                            <td>
+                                {{ $x->role ?? $x->details ?? $x->approved ?? ($x->is_active ? 'Aktif' : 'Nonaktif') }}
+                            </td>
+                        </tr>
+                    @endforeach
+                </tbody>
+            </table>
+
+        @endif
+
     </section>
 
     @if(in_array($type, ['users', 'master']))
