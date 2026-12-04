@@ -101,22 +101,33 @@ public function submissions(Request $request)
     ]);
 }
  public function createSubmission(Request $r)
-    {
-        $user = $r->user();
+{
+    $user = $r->user();
 
-        return view('portal.submission-form', [
-            'lecturers' => DB::table('lecturers')
-                ->where('is_active', true)
-                ->where('study_program', $user->study_program)
-                ->orderBy('name')
-                ->get(),
+    $pairs = DB::table('course_lecturer')->get();
 
-            'courses' => DB::table('courses')
-                ->where('study_program', $user->study_program)
-                ->orderBy('course_name')
-                ->get(),
-        ]);
-    }
+    $courseLecturers = $pairs->groupBy('course_id')
+        ->map(fn ($g) => $g->pluck('lecturer_id')->values());
+
+    $lecturerCourses = $pairs->groupBy('lecturer_id')
+        ->map(fn ($g) => $g->pluck('course_id')->values());
+
+    return view('portal.submission-form', [
+        'lecturers' => DB::table('lecturers')
+            ->where('is_active', true)
+            ->where('study_program', $user->study_program)
+            ->orderBy('name')
+            ->get(),
+
+        'courses' => DB::table('courses')
+            ->where('study_program', $user->study_program)
+            ->orderBy('course_name')
+            ->get(),
+
+        'courseLecturers' => $courseLecturers,
+        'lecturerCourses' => $lecturerCourses,
+    ]);
+}
 
 public function storeSubmission(Request $r)
     {
