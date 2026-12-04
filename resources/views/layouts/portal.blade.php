@@ -31,6 +31,24 @@
             min-height: 100vh;
             max-height: 100vh;
             overflow-y: auto;
+            display: flex;
+            flex-direction: column;
+        }
+
+        .sidebar > .nav {
+            flex-shrink: 0;
+        }
+
+        /* Maskot di pojok kiri bawah sidebar */
+        .sidebar-mascot {
+            width: 170px;
+            height: auto;
+            margin: auto 0 0px 0px;
+            padding-top: 24px;
+            align-self: flex-start;
+            flex-shrink: 0;
+            pointer-events: none;
+            user-select: none;
         }
 
         .main {
@@ -219,6 +237,14 @@
                 @endif
 
             </nav>
+
+            {{-- MASKOT --}}
+            <img
+                class="sidebar-mascot"
+                src="{{ asset('images/adita.gif') }}"
+                alt=""
+                aria-hidden="true"
+            >
 
         </aside>
 
