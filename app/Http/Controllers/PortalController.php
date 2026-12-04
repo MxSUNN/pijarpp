@@ -627,9 +627,26 @@ public function storeSubmission(Request $r)
         $user = DB::table('users')->where('id', $id)->first();
         abort_unless($user, 404);
 
+        $courses = collect();
+        $selectedCourseIds = [];
+
+        if ($user->role === 'dosen' && $user->lecturer_id) {
+            $courses = DB::table('courses')
+                ->where('study_program', $user->study_program)
+                ->orderBy('course_name')
+                ->get();
+
+            $selectedCourseIds = DB::table('course_lecturer')
+                ->where('lecturer_id', $user->lecturer_id)
+                ->pluck('course_id')
+                ->all();
+        }
+
         return view('portal.user-edit', [
-            'user'  => $user,
-            'roles' => self::ROLES,
+            'user'              => $user,
+            'roles'             => self::ROLES,
+            'courses'           => $courses,
+            'selectedCourseIds' => $selectedCourseIds,
         ]);
     }
 
@@ -645,7 +662,15 @@ public function storeSubmission(Request $r)
             'role'          => ['nullable', Rule::in(self::ROLES)],
             'study_program' => 'nullable',
             'lecturer_id'   => 'nullable|integer',
+            'course_ids'    => 'nullable|array|max:4',
+            'course_ids.*'  => 'integer|exists:courses,id',
+        ], [
+            'course_ids.max' => 'Satu dosen maksimal mengampu 4 mata kuliah.',
         ]);
+
+        // course_ids bukan kolom di tabel users, jadi dikeluarkan dulu
+        $courseIds = $data['course_ids'] ?? [];
+        unset($data['course_ids']);
 
         // Password hanya diganti kalau kolomnya diisi
         if (!empty($data['password'])) {
@@ -660,6 +685,24 @@ public function storeSubmission(Request $r)
         }
 
         DB::table('users')->where('id', $id)->update($data + ['updated_at' => now()]);
+
+        // Simpan mata kuliah yang diampu dosen
+        if ($request->boolean('has_courses') && !empty($data['lecturer_id'])) {
+            DB::transaction(function () use ($data, $courseIds) {
+                DB::table('course_lecturer')
+                    ->where('lecturer_id', $data['lecturer_id'])
+                    ->delete();
+
+                foreach (array_unique($courseIds) as $courseId) {
+                    DB::table('course_lecturer')->insert([
+                        'course_id'   => $courseId,
+                        'lecturer_id' => $data['lecturer_id'],
+                        'created_at'  => now(),
+                        'updated_at'  => now(),
+                    ]);
+                }
+            });
+        }
 
         $this->audit(
             $request,
