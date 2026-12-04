@@ -1,4 +1,3 @@
-
 @extends('layouts.portal')
 
 @section('title', 'Data ' . ucfirst($type))
@@ -17,11 +16,12 @@
                         <th>Institusi / Prodi</th>
                         <th>Kompetensi / Industri</th>
                         <th>Status</th>
+                        <th>Aksi</th>
                     </tr>
                 </thead>
                 <tbody>
                     @foreach($items as $x)
-                        <tr>
+                        <tr @if(!$x->is_active) style="opacity:.6" @endif>
                             <td>
                                 <strong>{{ $x->name }}</strong>
                                 <br>
@@ -31,6 +31,31 @@
                             <td>{{ $x->competencies ?? $x->industry ?? '-' }}</td>
                             <td>
                                 <span class="badge">{{ $x->is_active ? 'Aktif' : 'Nonaktif' }}</span>
+                            </td>
+                            <td>
+                                <div style="display:flex;gap:6px;flex-wrap:wrap">
+                                    <a
+                                        class="btn secondary"
+                                        href="{{ route('portal.directory.edit', [$type, $x->id]) }}"
+                                    >
+                                        Edit
+                                    </a>
+
+                                    <form
+                                        method="post"
+                                        action="{{ route('portal.directory.toggle', [$type, $x->id]) }}"
+                                    >
+                                        @csrf
+                                        @method('PATCH')
+                                        <button
+                                            class="btn secondary"
+                                            type="submit"
+                                            onclick="return confirm('Yakin ubah status data ini?')"
+                                        >
+                                            {{ $x->is_active ? 'Nonaktifkan' : 'Aktifkan' }}
+                                        </button>
+                                    </form>
+                                </div>
                             </td>
                         </tr>
                     @endforeach

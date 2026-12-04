@@ -15,6 +15,36 @@ class PortalController extends Controller
     private const DIRECTORY_TYPES = ['lecturers', 'practitioners', 'partners'];
     private const ADMIN_TYPES = ['users', 'master', 'audit', 'recap'];
     private const ROLES = ['super_admin', 'admin_pijar_suar', 'admin_kerma', 'kaprodi', 'dosen'];
+    private const DIRECTORY_ROLES = [
+        'lecturers'     => ['super_admin', 'admin_pijar_suar'],
+        'practitioners' => ['super_admin', 'admin_pijar_suar'],
+        'partners'      => ['super_admin', 'admin_kerma'],
+    ];
+
+    private const DIRECTORY_FIELDS = [
+        'lecturers' => [
+            'name' => 'Nama',
+            'institution' => 'Institusi',
+            'study_program' => 'Program studi',
+            'contact' => 'Kontak',
+        ],
+        'practitioners' => [
+            'name' => 'Nama',
+            'institution' => 'Institusi',
+            'position' => 'Jabatan',
+            'competencies' => 'Kompetensi',
+            'qualification' => 'Kualifikasi',
+            'expertise' => 'Keahlian',
+            'contact' => 'Kontak',
+        ],
+        'partners' => [
+            'name' => 'Nama',
+            'institution' => 'Institusi',
+            'industry' => 'Industri',
+            'contact_name' => 'Nama kontak',
+            'contact' => 'Kontak',
+        ],
+    ];
 
     /* ------------------------------------------------------------------
      | Pengajuan
@@ -240,7 +270,7 @@ public function storeSubmission(Request $r)
 
     public function directory(Request $request, string $type)
     {
-        abort_unless(in_array($type, self::DIRECTORY_TYPES, true), 404);
+        $this->authorizeDirectory($request, $type);
 
         return view('portal.directory', [
             'type' => $type,
@@ -250,7 +280,7 @@ public function storeSubmission(Request $r)
 
     public function saveDirectory(Request $request, string $type, ?int $id = null)
     {
-        abort_unless(in_array($type, self::DIRECTORY_TYPES, true), 404);
+        $this->authorizeDirectory($request, $type);
 
         $rules = [
             'name' => 'required|max:150',
@@ -267,29 +297,72 @@ public function storeSubmission(Request $r)
             'contact_name' => 'nullable|max:150',
         ];
 
-        $allowedFields = [
-            'lecturers' => ['name', 'institution', 'study_program', 'contact'],
-            'practitioners' => ['name', 'institution', 'position', 'competencies', 'qualification', 'expertise', 'contact'],
-            'partners' => ['name', 'institution', 'industry', 'contact_name', 'contact'],
-        ][$type];
+        $allowedFields = array_keys(self::DIRECTORY_FIELDS[$type]);
 
-        $data = collect($request->validate($rules))
-            ->only($allowedFields)
-            ->filter(fn ($value) => $value !== null && $value !== '')
-            ->all();
+        $data = collect($request->validate($rules))->only($allowedFields);
 
+        // Tambah baru: buang field kosong.
+        // Edit: field kosong tetap disimpan, supaya isi lama bisa dikosongkan.
+        if (!$id) {
+            $data = $data->filter(fn ($value) => $value !== null && $value !== '');
+        }
+
+        $data = $data->all();
         $data['is_active'] = $request->boolean('is_active');
         $data['updated_at'] = now();
 
         if ($id) {
+            abort_unless(DB::table($type)->where('id', $id)->exists(), 404);
+
             DB::table($type)->where('id', $id)->update($data);
+            $this->audit($request, 'update', $type, "Data #{$id} diperbarui");
         } else {
             DB::table($type)->insert($data + ['created_at' => now()]);
+            $this->audit($request, 'create', $type, 'Data ditambahkan');
         }
 
-        return back()->with('success', 'Data berhasil disimpan.');
+        return redirect()->route('portal.directory', $type)
+            ->with('success', 'Data berhasil disimpan.');
+    }
+    public function editDirectory(Request $request, string $type, int $id)
+    {
+        $this->authorizeDirectory($request, $type);
+
+        $item = DB::table($type)->where('id', $id)->first();
+        abort_unless($item, 404);
+
+        return view('portal.directory-edit', [
+            'type'   => $type,
+            'item'   => $item,
+            'fields' => self::DIRECTORY_FIELDS[$type],
+        ]);
     }
 
+    public function toggleDirectory(Request $request, string $type, int $id)
+    {
+        $this->authorizeDirectory($request, $type);
+
+        $item = DB::table($type)->where('id', $id)->first();
+        abort_unless($item, 404);
+
+        DB::table($type)->where('id', $id)->update([
+            'is_active'  => !$item->is_active,
+            'updated_at' => now(),
+        ]);
+
+        $this->audit(
+            $request,
+            'update',
+            $type,
+            "Data #{$id} " . ($item->is_active ? 'dinonaktifkan' : 'diaktifkan')
+        );
+
+        return back()->with(
+            'success',
+            $item->is_active ? 'Data dinonaktifkan.' : 'Data diaktifkan.'
+        );
+    }
+    
     /* ------------------------------------------------------------------
      | Jadwal
      * ------------------------------------------------------------------ */
@@ -528,4 +601,31 @@ public function storeSubmission(Request $r)
             ->route('portal.materials')
             ->with('success', 'Hasil peninjauan tersimpan.');
     }
+
+    /* ------------------------------------------------------------------
+     | Helper
+     * ------------------------------------------------------------------ */
+
+    private function authorizeDirectory(Request $request, string $type): void
+    {
+        abort_unless(in_array($type, self::DIRECTORY_TYPES, true), 404);
+
+        abort_unless(
+            in_array($request->user()->role, self::DIRECTORY_ROLES[$type], true),
+            403
+        );
+    }
+
+    private function audit(Request $request, string $action, string $subject, string $details): void
+    {
+        DB::table('audit_logs')->insert([
+            'user_id'    => $request->user()->id,
+            'action'     => $action,
+            'subject'    => $subject,
+            'details'    => $details,
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+    }
 }
+
