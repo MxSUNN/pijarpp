@@ -577,3 +577,260 @@
         flex-direction: column;
     }
 }
+
+/* ---------- Stat Card ---------- */
+
+.stat-card {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    background: white;
+    border: 1px solid var(--color-line);
+    border-radius: 18px;
+    padding: 24px;
+}
+
+.stat-card__title {
+    margin: 0;
+    font-size: 14px;
+    color: var(--color-muted);
+}
+
+.stat-card__value {
+    margin: 6px 0 4px;
+    font-size: 30px;
+    font-weight: 800;
+    line-height: 1.1;
+    color: var(--color-pijar);
+}
+
+.stat-card__change {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    margin: 0;
+    font-size: 13px;
+    font-weight: 800;
+    color: #1f7a4d;
+}
+
+.stat-card__change.is-down {
+    color: #b42318;
+}
+
+.stat-card__change.is-down svg {
+    transform: rotate(90deg);
+}
+
+.stat-card__icon {
+    flex-shrink: 0;
+    width: 48px;
+    height: 48px;
+    display: grid;
+    place-items: center;
+    border-radius: 14px;
+    background: #e7f0eb;
+    color: var(--color-pijar);
+}
+
+.stat-card--suar .stat-card__icon {
+    background: #fdf0e1;
+    color: var(--color-suar-dark);
+}
+
+/* Muncul berurutan */
+.stats .stat-card {
+    animation: fade-up 0.5s var(--ease-out) backwards;
+}
+.stats .stat-card:nth-child(1) { animation-delay: 0.10s; }
+.stats .stat-card:nth-child(2) { animation-delay: 0.18s; }
+.stats .stat-card:nth-child(3) { animation-delay: 0.26s; }
+.stats .stat-card:nth-child(4) { animation-delay: 0.34s; }
+
+/* ---------- Kartu interaktif: miring + cahaya mengikuti kursor ---------- */
+
+.card,
+.stat-card {
+    position: relative;
+    transform: perspective(900px) translateY(var(--lift, 0px))
+               rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg));
+    transition: transform 0.5s var(--ease-out);
+    will-change: transform;
+}
+
+.card:hover,
+.stat-card:hover {
+    --lift: -6px;
+    transition: transform 0.12s linear; /* ikut kursor tanpa delay */
+}
+
+/* Cahaya oranye mengikuti kursor */
+.card::before,
+.stat-card::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    pointer-events: none;
+    opacity: 0;
+    transition: opacity 0.3s;
+    background: radial-gradient(
+        260px circle at var(--mx, 50%) var(--my, 50%),
+        rgba(233, 138, 53, 0.18),
+        transparent 65%
+    );
+}
+
+/* Bayangan "timbul" (pakai opacity supaya ringan) */
+.card::after,
+.stat-card::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    border-radius: inherit;
+    pointer-events: none;
+    opacity: 0;
+    transition: opacity 0.3s;
+    box-shadow: 0 20px 40px rgba(25, 77, 53, 0.18);
+}
+
+.card:hover::before,
+.stat-card:hover::before,
+.card:hover::after,
+.stat-card:hover::after {
+    opacity: 1;
+}
+
+/* Tombol: ganti warna, bukan filter */
+.btn {
+    transition: transform 0.15s var(--ease-out), background-color 0.15s;
+}
+.primary:hover   { background: var(--color-pijar-dark); }
+.orange:hover    { background: var(--color-suar-dark); }
+.secondary:hover { background: #dfeae4; }
+.btn:hover       { transform: translateY(-1px); }
+
+/* ==========================================================
+   PAGE TRANSITION
+========================================================== */
+
+@view-transition {
+    navigation: auto;
+}
+
+/* Sidebar dan topbar tetap diam, hanya isi halaman yang bergerak */
+.sidebar { view-transition-name: sidebar; }
+.topbar  { view-transition-name: topbar; }
+.content { view-transition-name: page; }
+
+::view-transition-group(sidebar),
+::view-transition-group(topbar) {
+    animation-duration: 0s;
+}
+
+@keyframes page-out {
+    to { opacity: 0; transform: translateY(-8px); }
+}
+
+@keyframes page-in {
+    from { opacity: 0; transform: translateY(16px); }
+}
+
+::view-transition-old(page) {
+    animation: page-out 0.18s ease both;
+}
+
+::view-transition-new(page) {
+    animation: page-in 0.4s var(--ease-out) 0.06s both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    ::view-transition-group(*),
+    ::view-transition-old(*),
+    ::view-transition-new(*) {
+        animation: none !important;
+    }
+}
+
+/* ---------- Panel: cahaya saja, tidak miring (supaya tabel tetap nyaman dibaca) ---------- */
+
+.panel {
+    position: relative;
+}
+
+.panel::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    pointer-events: none;
+    opacity: 0;
+    transition: opacity 0.3s;
+    background: radial-gradient(
+        320px circle at var(--mx, 50%) var(--my, 50%),
+        rgba(233, 138, 53, 0.08),
+        transparent 65%
+    );
+}
+
+.panel:hover::before {
+    opacity: 1;
+}
+
+/* ---------- Sidebar ---------- */
+
+.nav a,
+.nav-group summary {
+    transition: background-color 0.2s, color 0.2s, transform 0.2s var(--ease-out);
+}
+
+.nav a:hover,
+.nav-group summary:hover {
+    transform: translateX(4px);
+}
+
+.nav a:active,
+.nav-group summary:active {
+    transform: scale(0.97);
+}
+
+/* ---------- Baris tabel ---------- */
+
+tbody tr {
+    transition: background-color 0.15s, box-shadow 0.15s;
+}
+
+tbody tr:hover {
+    background: #f1f7f3;
+    box-shadow: inset 3px 0 0 var(--color-suar);
+}
+
+/* ---------- Input ---------- */
+
+.input,
+select,
+textarea {
+    transition: border-color 0.2s, box-shadow 0.2s;
+}
+
+.input:focus,
+select:focus,
+textarea:focus {
+    outline: none;
+    border-color: var(--color-pijar);
+    box-shadow: 0 0 0 4px rgba(25, 77, 53, 0.12);
+}
+
+/* ---------- Badge dan avatar ---------- */
+
+.badge,
+.topbar-avatar {
+    transition: transform 0.2s var(--ease-out);
+}
+
+.badge:hover,
+.topbar-avatar:hover {
+    transform: scale(1.08);
+}
