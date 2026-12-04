@@ -43,7 +43,7 @@
         .sidebar-mascot {
             width: 170px;
             height: auto;
-            margin: auto 0 0px 0px;
+            margin: auto 0 -26px 0px;
             padding-top: 24px;
             align-self: flex-start;
             flex-shrink: 0;
