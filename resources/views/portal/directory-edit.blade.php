@@ -57,6 +57,38 @@
                 </span>
             </label>
 
+            {{-- Akun login dosen (password disimpan di tabel users) --}}
+            @if($type === 'lecturers')
+                <div class="wide" style="border-top:1px solid var(--color-line);padding-top:18px;margin-top:6px">
+                    <h3 style="margin:0 0 6px">Akun login dosen</h3>
+
+                    @if($account)
+                        <p class="muted" style="margin:0 0 14px">
+                            Terhubung dengan akun <strong>{{ $account->name }}</strong>
+                            ({{ $account->email }}) &middot;
+                            {{ $account->is_active ? 'Aktif' : 'Nonaktif' }}
+                        </p>
+
+                        <label>
+                            <span>Password baru (kosongkan jika tidak diganti)</span>
+                            <input
+                                class="input"
+                                type="password"
+                                name="account_password"
+                                autocomplete="new-password"
+                            >
+                        </label>
+                    @else
+                        <p class="muted" style="margin:0">
+                            Belum ada akun login yang terhubung dengan dosen ini.
+                            Buat atau hubungkan akunnya di <strong>Pengguna &amp; Role</strong>,
+                            lalu isi kolom <strong>ID dosen</strong> dengan
+                            <strong>{{ $item->id }}</strong>.
+                        </p>
+                    @endif
+                </div>
+            @endif
+
         </div>
 
         <div style="margin-top:20px;display:flex;gap:10px">

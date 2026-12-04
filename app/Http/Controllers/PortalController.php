@@ -295,11 +295,13 @@ public function storeSubmission(Request $r)
             'contact' => 'nullable|max:150',
             'industry' => 'nullable|max:150',
             'contact_name' => 'nullable|max:150',
+            'account_password' => 'nullable|min:8',
         ];
 
         $allowedFields = array_keys(self::DIRECTORY_FIELDS[$type]);
 
-        $data = collect($request->validate($rules))->only($allowedFields);
+        $validated = $request->validate($rules);
+        $data = collect($validated)->only($allowedFields);
 
         // Tambah baru: buang field kosong.
         // Edit: field kosong tetap disimpan, supaya isi lama bisa dikosongkan.
@@ -314,6 +316,29 @@ public function storeSubmission(Request $r)
         if ($id) {
             abort_unless(DB::table($type)->where('id', $id)->exists(), 404);
 
+            // Ganti password akun dosen yang terhubung (kalau diisi)
+            $newPassword = $validated['account_password'] ?? null;
+
+            if ($type === 'lecturers' && !empty($newPassword)) {
+                $account = DB::table('users')
+                    ->where('lecturer_id', $id)
+                    ->where('role', 'dosen')
+                    ->first();
+
+                if (!$account) {
+                    return back()
+                        ->withErrors(['account_password' => 'Dosen ini belum punya akun login yang terhubung.'])
+                        ->withInput();
+                }
+
+                DB::table('users')->where('id', $account->id)->update([
+                    'password'   => Hash::make($newPassword),
+                    'updated_at' => now(),
+                ]);
+
+                $this->audit($request, 'update', 'users', "Password akun dosen #{$account->id} diganti");
+            }
+
             DB::table($type)->where('id', $id)->update($data);
             $this->audit($request, 'update', $type, "Data #{$id} diperbarui");
         } else {
@@ -324,6 +349,7 @@ public function storeSubmission(Request $r)
         return redirect()->route('portal.directory', $type)
             ->with('success', 'Data berhasil disimpan.');
     }
+
     public function editDirectory(Request $request, string $type, int $id)
     {
         $this->authorizeDirectory($request, $type);
@@ -331,10 +357,16 @@ public function storeSubmission(Request $r)
         $item = DB::table($type)->where('id', $id)->first();
         abort_unless($item, 404);
 
+        // Akun login yang terhubung (khusus dosen)
+        $account = $type === 'lecturers'
+            ? DB::table('users')->where('lecturer_id', $id)->where('role', 'dosen')->first()
+            : null;
+
         return view('portal.directory-edit', [
-            'type'   => $type,
-            'item'   => $item,
-            'fields' => self::DIRECTORY_FIELDS[$type],
+            'type'    => $type,
+            'item'    => $item,
+            'fields'  => self::DIRECTORY_FIELDS[$type],
+            'account' => $account,
         ]);
     }
 
@@ -362,7 +394,7 @@ public function storeSubmission(Request $r)
             $item->is_active ? 'Data dinonaktifkan.' : 'Data diaktifkan.'
         );
     }
-    
+
     /* ------------------------------------------------------------------
      | Jadwal
      * ------------------------------------------------------------------ */
@@ -542,6 +574,81 @@ public function storeSubmission(Request $r)
         ]);
 
         return back()->with('success', 'Data administrasi disimpan.');
+    }
+    
+    public function editAdministration(string $type, int $id)
+    {
+        abort_unless($type === 'users', 404);
+
+        $user = DB::table('users')->where('id', $id)->first();
+        abort_unless($user, 404);
+
+        return view('portal.user-edit', [
+            'user'  => $user,
+            'roles' => self::ROLES,
+        ]);
+    }
+
+    public function updateAdministration(Request $request, string $type, int $id)
+    {
+        abort_unless($type === 'users', 404);
+        abort_unless(DB::table('users')->where('id', $id)->exists(), 404);
+
+        $data = $request->validate([
+            'name'          => 'required|max:150',
+            'email'         => ['required', 'email', Rule::unique('users', 'email')->ignore($id)],
+            'password'      => 'nullable|min:8',
+            'role'          => ['nullable', Rule::in(self::ROLES)],
+            'study_program' => 'nullable',
+            'lecturer_id'   => 'nullable|integer',
+        ]);
+
+        // Password hanya diganti kalau kolomnya diisi
+        if (!empty($data['password'])) {
+            $data['password'] = Hash::make($data['password']);
+        } else {
+            unset($data['password']);
+        }
+
+        // Role akun sendiri tidak boleh diubah (supaya super admin tidak kehilangan akses)
+        if ($id === (int) $request->user()->id || empty($data['role'])) {
+            unset($data['role']);
+        }
+
+        DB::table('users')->where('id', $id)->update($data + ['updated_at' => now()]);
+
+        $this->audit(
+            $request,
+            'update',
+            'users',
+            "Pengguna #{$id} diperbarui" . (!empty($request->password) ? ' (password diganti)' : '')
+        );
+
+        return redirect()->route('portal.administration', 'users')
+            ->with('success', 'Data pengguna diperbarui.');
+    }
+
+    public function toggleAdministration(Request $request, string $type, int $id)
+    {
+        abort_unless($type === 'users', 404);
+        abort_if($id === (int) $request->user()->id, 403, 'Tidak bisa menonaktifkan akun sendiri.');
+
+        $user = DB::table('users')->where('id', $id)->first();
+        abort_unless($user, 404);
+
+        DB::table('users')->where('id', $id)->update([
+            'is_active'  => !$user->is_active,
+            'updated_at' => now(),
+        ]);
+
+        $this->audit(
+            $request,
+            'update',
+            'users',
+            "Pengguna #{$id} " . ($user->is_active ? 'dinonaktifkan' : 'diaktifkan')
+        );
+
+        return back()->with('success', $user->is_active ? 'Akun dinonaktifkan.' : 'Akun diaktifkan.');
     }
 
     /* ------------------------------------------------------------------
