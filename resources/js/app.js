@@ -18,15 +18,50 @@ document.querySelectorAll('canvas[data-chart]').forEach((canvas) => {
     const data = JSON.parse(canvas.dataset.values || '[]');
 
     const dataset = jenis === 'bar'
-        ? { label: 'Pengajuan', data, backgroundColor: hijauIsi, borderColor: hijauGaris, borderWidth: 2, borderRadius: 6, maxBarThickness: 48 }
-        : { data, backgroundColor: warnaGrafik, borderColor: hijauGaris, borderWidth: 1.5 };
+        ? {
+            label: 'Pengajuan',
+            data,
+            backgroundColor: hijauIsi,
+            borderColor: hijauGaris,
+            borderWidth: 2,
+            borderRadius: 6,
+            maxBarThickness: 48,
+            hoverBackgroundColor: `rgba(${hijau}, 0.75)`, // batang lebih pekat saat disorot
+        }
+        : {
+            data,
+            backgroundColor: warnaGrafik,
+            borderColor: hijauGaris,
+            borderWidth: 1.5,
+            hoverOffset: 14,                              // irisan menonjol saat disorot
+            hoverBorderWidth: 2.5,
+        };
 
     new Chart(canvas, {
         type: jenis,
         data: { labels, datasets: [dataset] },
         options: {
             maintainAspectRatio: false,
-            plugins: { legend: { display: jenis !== 'bar', position: 'bottom' } },
+            animation: {
+                duration: 900,
+                easing: 'easeOutQuart',
+                animateRotate: true,                      // pie berputar saat dibuka
+                animateScale: true,
+            },
+            hover: { animationDuration: 250 },
+            interaction: { mode: 'nearest', intersect: true },
+            onHover: (e, aktif) => {
+                e.native.target.style.cursor = aktif.length ? 'pointer' : 'default';
+            },
+            plugins: {
+                legend: { display: jenis !== 'bar', position: 'bottom' },
+                tooltip: {
+                    backgroundColor: '#173226',
+                    padding: 10,
+                    cornerRadius: 10,
+                    displayColors: jenis !== 'bar',
+                },
+            },
             scales: jenis === 'bar'
                 ? { y: { beginAtZero: true, ticks: { precision: 0 } } }
                 : {},

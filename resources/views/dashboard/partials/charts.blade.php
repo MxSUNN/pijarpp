@@ -7,7 +7,7 @@
     <div class="chart-grid">
         @foreach (['pie' => $charts['pie'] ?? null, 'bar' => $charts['bar'] ?? null] as $type => $chart)
             @if ($chart)
-                <section class="panel">
+                <section class="panel chart-panel">
                     <h2>{{ $chart['title'] }}</h2>
 
                     @if (array_sum($chart['data']) > 0)
