@@ -36,32 +36,41 @@ class PortalController extends Controller
         ]);
     }
 
-    public function submissions(Request $request)
-    {
-        $query = $this->scopedByRole(DB::table('submissions'), $request);
+    
+public function submissions(Request $request)
+{
+    $query = $this->scopedByRole(DB::table('submissions'), $request);
 
-        if ($request->user()->role === 'admin_kerma') {
-            $query->where('approval_status', 'approved');
-        }
-
-        if ($request->filled('status')) {
-            $query->where('approval_status', $request->status);
-        }
-
-        if ($request->filled('q')) {
-            $keyword = '%' . $request->q . '%';
-
-            $query->where(fn ($x) => $x
-                ->where('course_name', 'like', $keyword)
-                ->orWhere('code', 'like', $keyword));
-        }
-
-        return view('portal.submissions', [
-            'items' => $query->latest()->paginate(15)->withQueryString(),
-        ]);
+    if ($request->user()->role === 'admin_kerma') {
+        $query->where('approval_status', 'approved');
     }
 
-    public function createSubmission(Request $r)
+    if ($request->filled('status')) {
+        $query->where('approval_status', $request->status);
+    }
+
+    if ($request->filled('q')) {
+        $keyword = '%' . $request->q . '%';
+
+        $query->where(fn ($x) => $x
+            ->where('course_name', 'like', $keyword)
+            ->orWhere('code', 'like', $keyword));
+    }
+
+    // Pilihan jumlah pengajuan per halaman
+    $perPage = (int) $request->input('per_page', 10);
+
+    if (!in_array($perPage, [5, 10], true)) {
+        $perPage = 10;
+    }
+
+    return view('portal.submissions', [
+        'items' => $query->latest()
+            ->paginate($perPage)
+            ->withQueryString(),
+    ]);
+}
+ public function createSubmission(Request $r)
     {
         $user = $r->user();
 
@@ -79,7 +88,7 @@ class PortalController extends Controller
         ]);
     }
 
-    public function storeSubmission(Request $r)
+public function storeSubmission(Request $r)
     {
         $user = $r->user();
 
@@ -367,7 +376,7 @@ class PortalController extends Controller
     }
 
     /* ------------------------------------------------------------------
-     | Dokumen
+     | Panduan
      * ------------------------------------------------------------------ */
 
     public function documents()
