@@ -97,6 +97,13 @@
 
     .main {
         min-width: 0;
+        background: linear-gradient(
+            180deg,
+            var(--color-canvas) 0%,
+            var(--color-canvas) 60%,
+            #c4cac6 100%
+        );
+        background-attachment: fixed;
     }
 
     .content {
