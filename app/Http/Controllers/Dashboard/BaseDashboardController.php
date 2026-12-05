@@ -7,19 +7,26 @@ use App\Http\Controllers\Controller;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 
 abstract class BaseDashboardController extends Controller
 {
     use ScopesByRole;
 
-    /** Label Indonesia untuk approval_status */
+    /** Label Indonesia untuk approval_status (urutan alur proses). */
     protected const STATUS_LABELS = [
         'submitted'         => 'Diajukan',
         'under_review'      => 'Ditinjau',
         'revision_required' => 'Perlu revisi',
         'rejected'          => 'Ditolak',
         'approved'          => 'Disetujui',
+    ];
+
+    /** Label Indonesia untuk partner_status. */
+    protected const PARTNER_LABELS = [
+        'not_assigned' => 'Belum ada mitra',
+        'assigned'     => 'Sudah ada mitra',
     ];
 
     protected function baseData(Request $request): array
@@ -45,10 +52,12 @@ abstract class BaseDashboardController extends Controller
 
     /* ------------------------------------------------------------------
      | Data grafik. Setiap method mengembalikan
-     | ['title' => ..., 'labels' => [...], 'data' => [...]]
+     |   ['title', 'labels', 'data' (total per label), 'keys' (pie)]
+     | Bar chart juga punya 'series': satu tumpukan per status, supaya
+     | isi batang sama persis dengan pie chart (mis. "Perlu revisi" oranye).
      * ------------------------------------------------------------------ */
 
-    /** Jumlah pengajuan per approval_status (urutan alur proses). */
+    /** PIE: jumlah pengajuan per approval_status. */
     protected function statusChart(Builder $query, string $title = 'Pengajuan berdasarkan Status'): array
     {
         $counts = (clone $query)
@@ -56,73 +65,139 @@ abstract class BaseDashboardController extends Controller
             ->groupBy('approval_status')
             ->pluck('total', 'approval_status');
 
-        $labels = [];
-        $data = [];
+        $labels = $data = $keys = [];
 
         foreach (self::STATUS_LABELS as $key => $label) {
-            if (($counts[$key] ?? 0) > 0) {
-                $labels[] = $label;
-                $data[] = (int) $counts[$key];
+            $total = (int) ($counts[$key] ?? 0);
+
+            // "Perlu revisi" selalu tampil (walau 0); status lain hanya jika ada datanya.
+            if ($total > 0 || $key === 'revision_required') {
+                $labels[] = "$label ($total)";
+                $data[] = $total;
+                $keys[] = $key;
             }
         }
 
-        return compact('title', 'labels', 'data');
+        return compact('title', 'labels', 'data', 'keys');
     }
 
-    /** Jumlah pengajuan per kolom teks, misalnya study_program atau program_type. */
-    protected function groupedChart(Builder $query, string $column, string $title, string $empty = '-'): array
+    /** PIE: jumlah pengajuan per partner_status. */
+    protected function partnerChart(Builder $query, string $title): array
     {
+        $counts = (clone $query)
+            ->selectRaw('partner_status, COUNT(*) as total')
+            ->groupBy('partner_status')
+            ->pluck('total', 'partner_status');
+
+        $labels = $data = $keys = [];
+
+        foreach (self::PARTNER_LABELS as $key => $label) {
+            $total = (int) ($counts[$key] ?? 0);
+            $labels[] = "$label ($total)";
+            $data[] = $total;
+            $keys[] = $key;
+        }
+
+        return compact('title', 'labels', 'data', 'keys');
+    }
+
+    /** BAR: pengajuan per kolom teks (mis. study_program), ditumpuk per status. */
+    protected function groupedChart(
+        Builder $query,
+        string $column,
+        string $title,
+        string $empty = '-',
+        string $stackBy = 'approval_status',
+        array $stackLabels = self::STATUS_LABELS,
+    ): array {
         $rows = (clone $query)
-            ->selectRaw("$column as label, COUNT(*) as total")
-            ->groupBy($column)
-            ->orderByDesc('total')
+            ->selectRaw("$column as grp, $stackBy as stk, COUNT(*) as total")
+            ->groupBy($column, $stackBy)
             ->get();
 
-        return [
-            'title'  => $title,
-            'labels' => $rows->map(fn ($r) => $r->label ?: $empty)->all(),
-            'data'   => $rows->pluck('total')->map(fn ($v) => (int) $v)->all(),
-        ];
+        $groups = $this->groupsByTotal($rows)->mapWithKeys(fn ($g) => [$g => $g ?: $empty]);
+
+        return ['title' => $title] + $this->stacked($rows, $groups, $stackLabels);
     }
 
-    /** Jumlah pengajuan per dosen. */
+    /** BAR: pengajuan per dosen, ditumpuk per status. */
     protected function lecturerChart(Builder $query, string $title = 'Pengajuan per Dosen'): array
     {
         // Tanpa join: filter role memakai kolom "study_program" yang juga ada di tabel lecturers.
-        $counts = (clone $query)
-            ->selectRaw('lecturer_id, COUNT(*) as total')
-            ->groupBy('lecturer_id')
-            ->orderByDesc('total')
-            ->pluck('total', 'lecturer_id');
+        $rows = (clone $query)
+            ->selectRaw('lecturer_id as grp, approval_status as stk, COUNT(*) as total')
+            ->groupBy('lecturer_id', 'approval_status')
+            ->get();
 
-        $names = DB::table('lecturers')->whereIn('id', $counts->keys())->pluck('name', 'id');
+        $ids = $this->groupsByTotal($rows);
+        $names = DB::table('lecturers')->whereIn('id', $ids)->pluck('name', 'id');
+        $groups = $ids->mapWithKeys(fn ($id) => [$id => $names[$id] ?? 'Tanpa dosen']);
 
-        return [
-            'title'  => $title,
-            'labels' => $counts->keys()->map(fn ($id) => $names[$id] ?? 'Tanpa dosen')->all(),
-            'data'   => $counts->values()->map(fn ($v) => (int) $v)->all(),
-        ];
+        return ['title' => $title] + $this->stacked($rows, $groups, self::STATUS_LABELS);
     }
 
-    /** Jumlah pengajuan per bulan, beberapa bulan terakhir (bulan kosong tetap tampil). */
+    /** BAR: pengajuan per bulan (bulan kosong tetap tampil), ditumpuk per status. */
     protected function monthlyChart(Builder $query, int $months = 6, string $title = 'Pengajuan per Bulan'): array
     {
         $start = Carbon::now()->startOfMonth()->subMonths($months - 1);
 
-        $counts = (clone $query)
+        $rows = (clone $query)
             ->where('created_at', '>=', $start)
-            ->pluck('created_at')
-            ->countBy(fn ($date) => Carbon::parse($date)->format('Y-m'));
+            ->get(['created_at', 'approval_status'])
+            ->groupBy(fn ($r) => Carbon::parse($r->created_at)->format('Y-m') . '|' . $r->approval_status)
+            ->map(function ($items, $key) {
+                [$grp, $stk] = explode('|', $key, 2);
 
-        $labels = [];
-        $data = [];
+                return (object) ['grp' => $grp, 'stk' => $stk, 'total' => $items->count()];
+            })
+            ->values();
 
-        for ($i = 0; $i < $months; $i++) {
+        $groups = collect(range(0, $months - 1))->mapWithKeys(function ($i) use ($start) {
             $month = $start->copy()->addMonths($i);
-            $labels[] = $month->locale('id')->translatedFormat('M Y');
-            $data[] = (int) ($counts[$month->format('Y-m')] ?? 0);
+
+            return [$month->format('Y-m') => $month->locale('id')->translatedFormat('M Y')];
+        });
+
+        return ['title' => $title] + $this->stacked($rows, $groups, self::STATUS_LABELS);
+    }
+
+    /** Urutkan grup dari total terbanyak. */
+    private function groupsByTotal(Collection $rows): Collection
+    {
+        return $rows->groupBy('grp')
+            ->map(fn ($items) => $items->sum('total'))
+            ->sortDesc()
+            ->keys();
+    }
+
+    /**
+     * Ubah baris (grp, stk, total) menjadi data bar chart bertumpuk.
+     *
+     * @param  Collection  $groups  key grup => label sumbu X (urutan tampil)
+     */
+    private function stacked(Collection $rows, Collection $groups, array $stackLabels): array
+    {
+        $count = fn ($grp, $stk) => (int) $rows
+            ->filter(fn ($r) => (string) $r->grp === (string) $grp && $r->stk === $stk)
+            ->sum('total');
+
+        $series = [];
+
+        foreach ($stackLabels as $key => $label) {
+            $data = $groups->keys()->map(fn ($grp) => $count($grp, $key))->all();
+
+            // Hanya status yang benar-benar ada datanya, kecuali "Perlu revisi" yang selalu ikut.
+            if (array_sum($data) > 0 || $key === 'revision_required') {
+                $series[] = ['key' => $key, 'label' => $label, 'data' => $data];
+            }
         }
 
-        return compact('title', 'labels', 'data');
+        return [
+            'labels' => $groups->values()->all(),
+            'data'   => $groups->keys()->map(
+                fn ($grp) => (int) $rows->filter(fn ($r) => (string) $r->grp === (string) $grp)->sum('total')
+            )->all(),
+            'series' => $series,
+        ];
     }
 }
