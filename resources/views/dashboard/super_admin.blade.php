@@ -5,13 +5,16 @@
 
 @section('content')
 
-    <p class="eyebrow">RINGKASAN AKADEMIK</p>
-
-    <h1 class="title">Dashboard</h1>
-
-    <p class="muted">
-        Informasi sesuai cakupan akses {{ auth()->user()->name }}.
-    </p>
+    {{-- ===== HEADER SELAMAT DATANG ===== --}}
+    @include('dashboard.partials.welcome-hero', [
+        'eyebrow'     => 'SUPER ADMIN · PENGELOLA SISTEM',
+        'text'        => 'Berikut gambaran menyeluruh aktivitas PIJAR-HUB di semua program studi. Kelola akun pengguna, data master, dan pantau jejak aktivitas sistem.',
+        'ctaLabel'    => 'Kelola Pengguna',
+        'ctaUrl'      => route('portal.administration', 'users'),
+        'metricLabel' => 'Pengguna aktif',
+        'metricValue' => $activeUsers,
+        'metricNote'  => 'akun aktif dari ' . $totalUsers . ' terdaftar',
+    ])
 
     <div class="grid stats">
         @foreach ($stats as $label => $value)

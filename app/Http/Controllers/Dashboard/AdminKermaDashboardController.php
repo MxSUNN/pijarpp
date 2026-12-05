@@ -19,6 +19,8 @@ class AdminKermaDashboardController extends BaseDashboardController
                 ->latest()
                 ->limit(5)
                 ->get(),
+            // Header: pengajuan disetujui yang belum punya mitra
+            'withoutPartner' => (clone $approved)->where('partner_status', 'not_assigned')->count(),
             'charts' => [
                 // Bar ditumpuk per status mitra, sama dengan pie di sebelahnya
                 'bar' => $this->groupedChart(

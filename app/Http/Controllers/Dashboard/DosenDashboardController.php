@@ -14,6 +14,11 @@ class DosenDashboardController extends BaseDashboardController
 
         return view('dashboard.dosen', $this->baseData($request) + [
             'upcomingSchedules' => DB::table('schedules')->orderBy('date')->limit(5)->get(),
+            // Header: jadwal mengajar milik dosen ini mulai hari ini
+            'mySchedules' => DB::table('schedules')
+                ->whereIn('submission_id', (clone $query)->select('id'))
+                ->whereDate('date', '>=', now()->toDateString())
+                ->count(),
             'charts' => [
                 'bar' => $this->monthlyChart($query, 6, 'Pengajuan Saya per Bulan'),
                 'pie' => $this->statusChart($query, 'Status Pengajuan Saya'),

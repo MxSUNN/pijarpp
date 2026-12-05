@@ -1,5 +1,29 @@
 import './bootstrap';
-import Chart from 'chart.js/auto';
+import Chart, { Tooltip } from 'chart.js/auto';
+
+/*
+ * Posisi tooltip "samping": gelembung muncul di sebelah kelompok batang,
+ * tidak menutupi batangnya. Di kanan kalau muat, kalau tidak di kiri.
+ */
+Tooltip.positioners.samping = function (items) {
+    const batang = items
+        .map((i) => i.element)
+        .filter((b) => Number.isFinite(b.x) && Number.isFinite(b.y) && Number.isFinite(b.base));
+    if (!batang.length) return false;
+
+    const kanan = Math.max(...batang.map((b) => b.x + b.width / 2));
+    const kiri = Math.min(...batang.map((b) => b.x - b.width / 2));
+    const atas = Math.min(...batang.map((b) => b.y));
+    const y = (atas + batang[0].base) / 2; // tengah batang tertinggi
+
+    const area = this.chart.chartArea;
+    const lebarTooltip = this.width || 170;
+    const jarak = 10;
+
+    return kanan + jarak + lebarTooltip <= area.right + 30
+        ? { x: kanan + jarak, y, xAlign: 'left', yAlign: 'center' }
+        : { x: kiri - jarak, y, xAlign: 'right', yAlign: 'center' };
+};
 
 /* ==========================================================
    Grafik dashboard (lihat dashboard/partials/charts.blade.php)
@@ -30,18 +54,32 @@ document.querySelectorAll('canvas[data-chart]').forEach((canvas) => {
     const series = JSON.parse(canvas.dataset.series || '[]');
     const bertumpuk = jenis === 'bar' && series.length > 0;
 
+    // Lebar kelompok batang disesuaikan dengan jumlah batangnya, supaya batang-batang
+    // satu kelompok berdampingan rapat di bawah labelnya (tidak terpencar jauh).
+    const lebarBatang = 40;
+    const jarakBatang = 90; // jarak lega antar batang status, seperti grafik Kaprodi
+    const jumlahBatang = bertumpuk ? series.length : 1;
+    const lebarKelompok = (lebarArea) => {
+        const ruangPerLabel = Math.max(lebarArea, 1) / Math.max(labels.length, 1);
+        return Math.min(0.9, (jumlahBatang * (lebarBatang + jarakBatang)) / ruangPerLabel);
+    };
+    const lebarAwal = (canvas.parentElement?.clientWidth || 600) - 50; // kurangi sumbu Y
+
     const datasets = jenis === 'bar'
         // Bar: satu batang per status di setiap kelompok.
         ? (bertumpuk ? series : [{ key: 'approved', label: 'Pengajuan', data }]).map((s, i) => ({
             label: s.label,
-            data: s.data,
+            // 0 → null + skipNull: status yang kosong tidak memakan tempat,
+            // jadi batang yang ada tetap di tengah di bawah labelnya.
+            data: s.data.map((v) => (v > 0 ? v : null)),
+            skipNull: true,
             backgroundColor: isi(s.key, i),
             borderColor: garis(s.key),
             borderWidth: 2,
             borderRadius: 6,
-            maxBarThickness: 40,
-            barPercentage: 0.85,      // sedikit jarak antar batang status
-            categoryPercentage: 0.7,  // jarak antar kelompok (prodi / dosen / bulan)
+            maxBarThickness: lebarBatang,
+            barPercentage: lebarBatang / (lebarBatang + jarakBatang), // sisa ruang = jarak antar batang status
+            categoryPercentage: lebarKelompok(lebarAwal),              // dihitung ulang saat ukuran berubah
             hoverBackgroundColor: isi(s.key, i, 0.75), // lebih pekat saat disorot
         }))
         : [{
@@ -58,6 +96,11 @@ document.querySelectorAll('canvas[data-chart]').forEach((canvas) => {
         data: { labels, datasets },
         options: {
             maintainAspectRatio: false,
+            // Saat layar / zoom berubah, hitung ulang lebar kelompok batang.
+            onResize: (chart, ukuran) => {
+                if (jenis !== 'bar') return;
+                chart.data.datasets.forEach((d) => { d.categoryPercentage = lebarKelompok(ukuran.width - 50); });
+            },
             animation: {
                 duration: 900,
                 easing: 'easeOutQuart',
@@ -77,6 +120,8 @@ document.querySelectorAll('canvas[data-chart]').forEach((canvas) => {
                     labels: { usePointStyle: true, pointStyle: 'circle', boxWidth: 8, boxHeight: 8 }, // titik, bukan kotak
                 },
                 tooltip: {
+                    position: jenis === 'bar' ? 'samping' : 'average', // bar: di samping batang
+                    caretSize: 7,
                     backgroundColor: '#173226',
                     padding: 10,
                     cornerRadius: 10,

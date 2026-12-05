@@ -20,7 +20,8 @@
                     </td>
                     <td>{{ $x->study_program }}</td>
                     <td>
-                        <span class="badge">{{ str_replace('_', ' ', $x->approval_status) }}</span>
+                        {{-- Warna badge mengikuti status (oranye = perlu revisi, sama seperti di grafik) --}}
+                        <span class="badge badge--status badge--{{ $x->approval_status }}">{{ str_replace('_', ' ', $x->approval_status) }}</span>
                     </td>
                     <td>{{ $x->practitioner_status }}</td>
                     <td>{{ $x->partner_status }}</td>
