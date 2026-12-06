@@ -644,6 +644,8 @@ public function storeSubmission(Request $r)
 
     public function saveAdministration(Request $request, string $type)
     {
+        $note = null;
+
         if ($type === 'users') {
             $data = $request->validate([
                 'name' => 'required|max:150',
@@ -654,13 +656,87 @@ public function storeSubmission(Request $r)
                 'lecturer_id' => 'nullable|integer',
             ]);
 
+            // Program studi dan ID dosen hanya berlaku untuk kaprodi dan dosen
+            if (!in_array($data['role'], ['kaprodi', 'dosen'], true)) {
+                $data['study_program'] = null;
+                $data['lecturer_id'] = null;
+            } elseif ($data['role'] === 'kaprodi') {
+                $data['lecturer_id'] = null;
+
+                if (empty($data['study_program'])) {
+                    return back()
+                        ->withErrors(['study_program' => 'Program studi wajib diisi untuk akun Kaprodi.'])
+                        ->withInput();
+                }
+            }
+
+            // Akun dosen harus terhubung ke tabel dosen supaya muncul di Data Dosen
+            $newLecturer = null;
+
+            if ($data['role'] === 'dosen') {
+                if (empty($data['study_program'])) {
+                    return back()
+                        ->withErrors(['study_program' => 'Program studi wajib diisi untuk akun dosen.'])
+                        ->withInput();
+                }
+
+                if (!empty($data['lecturer_id'])) {
+                    // ID dosen diisi manual: harus ada dan belum dipakai akun lain
+                    if (!DB::table('lecturers')->where('id', $data['lecturer_id'])->exists()) {
+                        return back()
+                            ->withErrors(['lecturer_id' => 'ID dosen tidak ditemukan di Data Dosen.'])
+                            ->withInput();
+                    }
+
+                    if (DB::table('users')->where('lecturer_id', $data['lecturer_id'])->exists()) {
+                        return back()
+                            ->withErrors(['lecturer_id' => 'ID dosen ini sudah dipakai akun lain.'])
+                            ->withInput();
+                    }
+                } else {
+                    // Kosong: cari dosen dengan email yang sama, kalau tidak ada nanti dibuat baru
+                    $email = mb_strtolower(trim($data['email']));
+
+                    $lecturerId = DB::table('lecturers')
+                        ->whereRaw('LOWER(email) = ?', [$email])
+                        ->value('id');
+
+                    if ($lecturerId) {
+                        if (DB::table('users')->where('lecturer_id', $lecturerId)->exists()) {
+                            return back()
+                                ->withErrors(['email' => 'Dosen dengan email ini sudah punya akun.'])
+                                ->withInput();
+                        }
+
+                        $data['lecturer_id'] = $lecturerId;
+                        $note = 'Akun dihubungkan ke data dosen yang sudah ada.';
+                    } else {
+                        $newLecturer = [
+                            'name'          => $data['name'],
+                            'email'         => $email,
+                            'study_program' => $data['study_program'],
+                            'is_active'     => true,
+                            'created_at'    => now(),
+                            'updated_at'    => now(),
+                        ];
+                        $note = 'Data dosen juga dibuat otomatis di Data Dosen.';
+                    }
+                }
+            }
+
             $data['password'] = Hash::make($data['password']);
             $data['is_active'] = true;
 
-            DB::table('users')->insert($data + [
-                'created_at' => now(),
-                'updated_at' => now(),
-            ]);
+            DB::transaction(function () use (&$data, $newLecturer) {
+                if ($newLecturer) {
+                    $data['lecturer_id'] = DB::table('lecturers')->insertGetId($newLecturer);
+                }
+
+                DB::table('users')->insert($data + [
+                    'created_at' => now(),
+                    'updated_at' => now(),
+                ]);
+            });
         } elseif ($type === 'master') {
             $data = $request->validate([
                 'category' => 'required',
@@ -686,9 +762,9 @@ public function storeSubmission(Request $r)
             'updated_at' => now(),
         ]);
 
-        return back()->with('success', 'Data administrasi disimpan.');
+        return back()->with('success', trim('Data administrasi disimpan. ' . $note));
     }
-    
+
     public function editAdministration(string $type, int $id)
     {
         abort_unless($type === 'users', 404);
@@ -723,7 +799,9 @@ public function storeSubmission(Request $r)
     public function updateAdministration(Request $request, string $type, int $id)
     {
         abort_unless($type === 'users', 404);
-        abort_unless(DB::table('users')->where('id', $id)->exists(), 404);
+
+        $existing = DB::table('users')->where('id', $id)->first();
+        abort_unless($existing, 404);
 
         $data = $request->validate([
             'name'          => 'required|max:150',
@@ -737,6 +815,23 @@ public function storeSubmission(Request $r)
         ], [
             'course_ids.max' => 'Satu dosen maksimal mengampu 4 mata kuliah.',
         ]);
+
+        // Program studi dan ID dosen hanya berlaku untuk kaprodi dan dosen.
+        // Role bisa kosong (akun sendiri), maka pakai role yang tersimpan.
+        $effectiveRole = $data['role'] ?? $existing->role;
+
+        if (!in_array($effectiveRole, ['kaprodi', 'dosen'], true)) {
+            $data['study_program'] = null;
+            $data['lecturer_id'] = null;
+        } elseif ($effectiveRole === 'kaprodi') {
+            $data['lecturer_id'] = null;
+
+            if (empty($data['study_program'])) {
+                return back()
+                    ->withErrors(['study_program' => 'Program studi wajib diisi untuk akun Kaprodi.'])
+                    ->withInput();
+            }
+        }
 
         // course_ids bukan kolom di tabel users, jadi dikeluarkan dulu
         $courseIds = array_values(array_unique($data['course_ids'] ?? []));

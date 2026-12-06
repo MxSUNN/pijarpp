@@ -39,7 +39,7 @@
 
             <label>
                 <span>Role</span>
-                <select name="role" @disabled($akunSendiri)>
+                <select name="role" id="edit-role" @disabled($akunSendiri)>
                     @foreach($roles as $r)
                         <option value="{{ $r }}" @selected(old('role', $user->role) === $r)>{{ $r }}</option>
                     @endforeach
@@ -49,14 +49,16 @@
                 @endif
             </label>
 
-            <label>
+            <label id="field-prodi">
                 <span>Program studi</span>
                 <input class="input" name="study_program" value="{{ old('study_program', $user->study_program) }}">
+                <small class="muted">Wajib untuk Kaprodi dan Dosen.</small>
             </label>
 
-            <label>
+            <label id="field-lecturer">
                 <span>ID dosen</span>
                 <input class="input" name="lecturer_id" value="{{ old('lecturer_id', $user->lecturer_id) }}">
+                <small class="muted">Terisi otomatis untuk akun dosen baru.</small>
             </label>
 
         </div>
@@ -83,5 +85,28 @@
     </form>
 
 </section>
+
+<script>
+    // Program studi dan ID dosen hanya relevan untuk role tertentu
+    (function () {
+        const role = document.getElementById('edit-role');
+        const prodi = document.getElementById('field-prodi');
+        const lecturer = document.getElementById('field-lecturer');
+
+        function toggle(el, show) {
+            el.style.display = show ? '' : 'none';
+            el.querySelectorAll('input').forEach(function (i) { i.disabled = !show; });
+        }
+
+        function sync() {
+            const r = role.value;
+            toggle(prodi, r === 'kaprodi' || r === 'dosen');
+            toggle(lecturer, r === 'dosen');
+        }
+
+        role.addEventListener('change', sync);
+        sync();
+    })();
+</script>
 
 @endsection
