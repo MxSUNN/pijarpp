@@ -34,6 +34,12 @@
 
                     @if(in_array($field, $panjang, true))
                         <textarea name="{{ $field }}">{{ old($field, $item->{$field} ?? '') }}</textarea>
+                    @elseif($field === 'study_program' && $type === 'lecturers')
+                        <select class="input" name="study_program" required>
+                            @foreach($studyPrograms as $sp)
+                                <option value="{{ $sp }}" @selected(old('study_program', $item->study_program) === $sp)>{{ $sp }}</option>
+                            @endforeach
+                        </select>
                     @else
                         <input
                             class="input"
@@ -56,6 +62,10 @@
                     (hilangkan centang untuk menonaktifkan)
                 </span>
             </label>
+
+            @if($type === 'lecturers')
+                @include('portal._lecturer-courses', ['courses' => $courses, 'selected' => $selectedCourseIds])
+            @endif
 
             {{-- Akun login dosen (password disimpan di tabel users) --}}
             @if($type === 'lecturers')

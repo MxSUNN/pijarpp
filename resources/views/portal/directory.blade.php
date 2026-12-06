@@ -14,7 +14,7 @@
                     <tr>
                         <th>Nama</th>
                         <th>Institusi / Prodi</th>
-                        <th>Kompetensi / Industri</th>
+                        <th>{{ $type === 'lecturers' ? 'Mata kuliah' : 'Kompetensi / Industri' }}</th>
                         <th>Status</th>
                         <th>Aksi</th>
                     </tr>
@@ -28,7 +28,17 @@
                                 <small>{{ $x->contact ?? '-' }}</small>
                             </td>
                             <td>{{ $x->institution ?? $x->study_program ?? '-' }}</td>
-                            <td>{{ $x->competencies ?? $x->industry ?? '-' }}</td>
+                            <td>
+                                @if($type === 'lecturers')
+                                    @forelse(($courseMap[$x->id] ?? []) as $c)
+                                        <div>{{ $c->course_name }} <small class="muted">({{ $c->credits }} SKS)</small></div>
+                                    @empty
+                                        <small class="muted">Belum ada</small>
+                                    @endforelse
+                                @else
+                                    {{ $x->competencies ?? $x->industry ?? '-' }}
+                                @endif
+                            </td>
                             <td>
                                 <span class="badge">{{ $x->is_active ? 'Aktif' : 'Nonaktif' }}</span>
                             </td>
@@ -83,15 +93,29 @@
         ] as $k => $l)
             <label>
                 <span>{{ $l }}</span>
-                <input
-                    class="input"
-                    name="{{ $k }}"
-                    @if($k === 'name' || ($k === 'study_program' && $type === 'lecturers'))
-                        required
-                    @endif
-                >
+
+                @if($k === 'study_program' && $type === 'lecturers')
+                    <select class="input" name="study_program" required>
+                        <option value="">-- Pilih Program Studi --</option>
+                        @foreach($studyPrograms as $sp)
+                            <option value="{{ $sp }}" @selected(old('study_program') === $sp)>{{ $sp }}</option>
+                        @endforeach
+                    </select>
+                @else
+                    <input
+                        class="input"
+                        name="{{ $k }}"
+                        @if($k === 'name')
+                            required
+                        @endif
+                    >
+                @endif
             </label>
         @endforeach
+
+        @if($type === 'lecturers')
+            @include('portal._lecturer-courses', ['courses' => $courses, 'selected' => []])
+        @endif
 
         <label>
             <span>

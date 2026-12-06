@@ -316,10 +316,31 @@ public function storeSubmission(Request $r)
     {
         $this->authorizeDirectory($request, $type);
 
-        return view('portal.directory', [
+        $viewData = [
             'type' => $type,
             'items' => DB::table($type)->orderBy('name')->get(),
-        ]);
+        ];
+
+        if ($type === 'lecturers') {
+            // Mata kuliah per dosen (untuk kolom di tabel)
+            $viewData['courseMap'] = DB::table('course_lecturer')
+                ->join('courses', 'courses.id', '=', 'course_lecturer.course_id')
+                ->select('course_lecturer.lecturer_id', 'courses.course_name', 'courses.credits')
+                ->orderBy('courses.course_name')
+                ->get()
+                ->groupBy('lecturer_id');
+
+            // Semua mata kuliah (untuk pilihan di form tambah dosen)
+            $viewData['courses'] = DB::table('courses')
+                ->orderBy('study_program')
+                ->orderBy('course_name')
+                ->get();
+
+            // Pilihan program studi (dropdown)
+            $viewData['studyPrograms'] = $this->studyPrograms();
+        }
+
+        return view('portal.directory', $viewData);
     }
 
     public function saveDirectory(Request $request, string $type, ?int $id = null)
@@ -330,7 +351,7 @@ public function storeSubmission(Request $r)
             'name' => 'required|max:150',
             'institution' => 'nullable|max:150',
             'study_program' => $type === 'lecturers'
-                ? 'required|max:100'
+                ? ['required', 'max:100', Rule::in($this->studyPrograms())]
                 : 'nullable|max:100',
             'position' => 'nullable|max:100',
             'competencies' => 'nullable',
@@ -340,11 +361,32 @@ public function storeSubmission(Request $r)
             'industry' => 'nullable|max:150',
             'contact_name' => 'nullable|max:150',
             'account_password' => 'nullable|min:8',
+            'course_ids' => 'nullable|array|max:4',
+            'course_ids.*' => 'integer|exists:courses,id',
         ];
 
         $allowedFields = array_keys(self::DIRECTORY_FIELDS[$type]);
 
-        $validated = $request->validate($rules);
+        $validated = $request->validate($rules, [
+            'course_ids.max' => 'Satu dosen maksimal mengampu 4 mata kuliah.',
+        ]);
+
+        // Mata kuliah yang dipilih harus milik program studi dosen ini
+        $courseIds = array_values(array_unique($validated['course_ids'] ?? []));
+
+        if ($type === 'lecturers' && $courseIds) {
+            $cocok = DB::table('courses')
+                ->whereIn('id', $courseIds)
+                ->where('study_program', $validated['study_program'])
+                ->count();
+
+            if ($cocok !== count($courseIds)) {
+                return back()
+                    ->withErrors(['course_ids' => 'Mata kuliah harus sesuai dengan program studi dosen.'])
+                    ->withInput();
+            }
+        }
+
         $data = collect($validated)->only($allowedFields);
 
         // Tambah baru: buang field kosong.
@@ -384,9 +426,19 @@ public function storeSubmission(Request $r)
             }
 
             DB::table($type)->where('id', $id)->update($data);
+
+            if ($type === 'lecturers' && $request->boolean('has_courses')) {
+                $this->syncLecturerCourses($id, $courseIds);
+            }
+
             $this->audit($request, 'update', $type, "Data #{$id} diperbarui");
         } else {
-            DB::table($type)->insert($data + ['created_at' => now()]);
+            $newId = DB::table($type)->insertGetId($data + ['created_at' => now()]);
+
+            if ($type === 'lecturers' && $courseIds) {
+                $this->syncLecturerCourses($newId, $courseIds);
+            }
+
             $this->audit($request, 'create', $type, 'Data ditambahkan');
         }
 
@@ -406,12 +458,29 @@ public function storeSubmission(Request $r)
             ? DB::table('users')->where('lecturer_id', $id)->where('role', 'dosen')->first()
             : null;
 
-        return view('portal.directory-edit', [
+        $viewData = [
             'type'    => $type,
             'item'    => $item,
             'fields'  => self::DIRECTORY_FIELDS[$type],
             'account' => $account,
-        ]);
+        ];
+
+        if ($type === 'lecturers') {
+            $viewData['courses'] = DB::table('courses')
+                ->orderBy('study_program')
+                ->orderBy('course_name')
+                ->get();
+
+            $viewData['selectedCourseIds'] = DB::table('course_lecturer')
+                ->where('lecturer_id', $id)
+                ->pluck('course_id')
+                ->all();
+
+            // Pilihan program studi (dropdown)
+            $viewData['studyPrograms'] = $this->studyPrograms();
+        }
+
+        return view('portal.directory-edit', $viewData);
     }
 
     public function toggleDirectory(Request $request, string $type, int $id)
@@ -631,8 +700,9 @@ public function storeSubmission(Request $r)
         $selectedCourseIds = [];
 
         if ($user->role === 'dosen' && $user->lecturer_id) {
+            // Semua mata kuliah; pemilih di halaman menyaringnya sesuai program studi
             $courses = DB::table('courses')
-                ->where('study_program', $user->study_program)
+                ->orderBy('study_program')
                 ->orderBy('course_name')
                 ->get();
 
@@ -669,8 +739,22 @@ public function storeSubmission(Request $r)
         ]);
 
         // course_ids bukan kolom di tabel users, jadi dikeluarkan dulu
-        $courseIds = $data['course_ids'] ?? [];
+        $courseIds = array_values(array_unique($data['course_ids'] ?? []));
         unset($data['course_ids']);
+
+        // Mata kuliah yang dipilih harus milik program studi dosen ini
+        if ($request->boolean('has_courses') && $courseIds) {
+            $cocok = DB::table('courses')
+                ->whereIn('id', $courseIds)
+                ->where('study_program', $data['study_program'] ?? '')
+                ->count();
+
+            if ($cocok !== count($courseIds)) {
+                return back()
+                    ->withErrors(['course_ids' => 'Mata kuliah harus sesuai dengan program studi dosen.'])
+                    ->withInput();
+            }
+        }
 
         // Password hanya diganti kalau kolomnya diisi
         if (!empty($data['password'])) {
@@ -799,6 +883,45 @@ public function storeSubmission(Request $r)
     /* ------------------------------------------------------------------
      | Helper
      * ------------------------------------------------------------------ */
+
+    /**
+     * Daftar program studi yang sudah dikenal sistem
+     * (dari tabel mata kuliah dan tabel dosen), untuk pilihan dropdown.
+     */
+    private function studyPrograms(): array
+    {
+        $fromCourses = DB::table('courses')
+            ->whereNotNull('study_program')
+            ->pluck('study_program');
+
+        $fromLecturers = DB::table('lecturers')
+            ->whereNotNull('study_program')
+            ->pluck('study_program');
+
+        return $fromCourses->merge($fromLecturers)
+            ->map(fn ($v) => trim($v))
+            ->filter()
+            ->unique()
+            ->sort()
+            ->values()
+            ->all();
+    }
+
+    private function syncLecturerCourses(int $lecturerId, array $courseIds): void
+    {
+        DB::transaction(function () use ($lecturerId, $courseIds) {
+            DB::table('course_lecturer')->where('lecturer_id', $lecturerId)->delete();
+
+            foreach ($courseIds as $courseId) {
+                DB::table('course_lecturer')->insert([
+                    'course_id'   => $courseId,
+                    'lecturer_id' => $lecturerId,
+                    'created_at'  => now(),
+                    'updated_at'  => now(),
+                ]);
+            }
+        });
+    }
 
     private function authorizeDirectory(Request $request, string $type): void
     {

@@ -62,33 +62,18 @@
         </div>
 
         @if($user->role === 'dosen')
-            <div style="margin-top:20px">
-                <strong>Mata kuliah yang diampu (maksimal 4)</strong>
-
-                @if($user->lecturer_id)
-                    <input type="hidden" name="has_courses" value="1">
-
-                    <div id="course-list" style="margin-top:10px;display:grid;gap:8px">
-                        @forelse($courses as $c)
-                            <label style="display:flex;gap:8px;align-items:center">
-                                <input type="checkbox"
-                                       name="course_ids[]"
-                                       value="{{ $c->id }}"
-                                       @checked(in_array($c->id, old('course_ids', $selectedCourseIds)))>
-                                <span>{{ $c->course_code }} - {{ $c->course_name }} ({{ $c->credits }} SKS)</span>
-                            </label>
-                        @empty
-                            <small class="muted">Belum ada mata kuliah untuk program studi ini.</small>
-                        @endforelse
-                    </div>
-
-                    @error('course_ids')
-                        <small class="error">{{ $message }}</small>
-                    @enderror
-                @else
-                    <p class="muted">Isi kolom ID dosen lebih dulu, simpan, lalu buka halaman ini lagi untuk memilih mata kuliah.</p>
-                @endif
-            </div>
+            @if($user->lecturer_id)
+                <div style="margin-top:20px">
+                    @include('portal._lecturer-courses', [
+                        'courses'  => $courses,
+                        'selected' => $selectedCourseIds,
+                    ])
+                </div>
+            @else
+                <p class="muted" style="margin-top:20px">
+                    Isi kolom ID dosen lebih dulu, simpan, lalu buka halaman ini lagi untuk memilih mata kuliah.
+                </p>
+            @endif
         @endif
 
         <div style="margin-top:20px;display:flex;gap:10px">
@@ -98,20 +83,5 @@
     </form>
 
 </section>
-
-<script>
-    document.addEventListener('DOMContentLoaded', function () {
-        const boxes = document.querySelectorAll('#course-list input[type="checkbox"]');
-        boxes.forEach(function (box) {
-            box.addEventListener('change', function () {
-                const checked = document.querySelectorAll('#course-list input:checked').length;
-                if (checked > 4) {
-                    box.checked = false;
-                    alert('Satu dosen maksimal mengampu 4 mata kuliah.');
-                }
-            });
-        });
-    });
-</script>
 
 @endsection
