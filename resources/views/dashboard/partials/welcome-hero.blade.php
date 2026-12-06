@@ -123,7 +123,7 @@
         font-size: 11px;
         font-weight: 800;
         letter-spacing: 0.18em;
-        color: var(--color-suar);
+        color: #FFC48A; /* oranye muda */
     }
 
     .welcome-hero__title {
