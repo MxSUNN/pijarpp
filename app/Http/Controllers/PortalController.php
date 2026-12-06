@@ -318,6 +318,7 @@ public function storeSubmission(Request $r)
 
         $viewData = [
             'type' => $type,
+            'fields' => self::DIRECTORY_FIELDS[$type],
             'items' => DB::table($type)->orderBy('name')->get(),
         ];
 
@@ -639,7 +640,11 @@ public function storeSubmission(Request $r)
                 ->get(),
         };
 
-        return view('portal.administration', compact('type', 'items'));
+        return view('portal.administration', [
+            'type'          => $type,
+            'items'         => $items,
+            'studyPrograms' => $type === 'users' ? $this->studyPrograms() : [],
+        ]);
     }
 
     public function saveAdministration(Request $request, string $type)
@@ -652,7 +657,7 @@ public function storeSubmission(Request $r)
                 'email' => 'required|email|unique:users,email',
                 'password' => 'required|min:8',
                 'role' => ['required', Rule::in(self::ROLES)],
-                'study_program' => 'nullable',
+                'study_program' => ['nullable', Rule::in($this->studyPrograms())],
                 'lecturer_id' => 'nullable|integer',
             ]);
 
@@ -793,6 +798,7 @@ public function storeSubmission(Request $r)
             'roles'             => self::ROLES,
             'courses'           => $courses,
             'selectedCourseIds' => $selectedCourseIds,
+            'studyPrograms'     => $this->studyPrograms(),
         ]);
     }
 
@@ -808,7 +814,7 @@ public function storeSubmission(Request $r)
             'email'         => ['required', 'email', Rule::unique('users', 'email')->ignore($id)],
             'password'      => 'nullable|min:8',
             'role'          => ['nullable', Rule::in(self::ROLES)],
-            'study_program' => 'nullable',
+            'study_program' => ['nullable', Rule::in($this->studyPrograms())],
             'lecturer_id'   => 'nullable|integer',
             'course_ids'    => 'nullable|array|max:4',
             'course_ids.*'  => 'integer|exists:courses,id',
@@ -980,8 +986,9 @@ public function storeSubmission(Request $r)
      * ------------------------------------------------------------------ */
 
     /**
-     * Daftar program studi yang sudah dikenal sistem
-     * (dari tabel mata kuliah dan tabel dosen), untuk pilihan dropdown.
+     * Daftar program studi yang sudah dikenal sistem, untuk pilihan dropdown:
+     * dari mata kuliah, dosen, akun pengguna, dan Data Master
+     * (kategori "Program Studi").
      */
     private function studyPrograms(): array
     {
@@ -993,7 +1000,18 @@ public function storeSubmission(Request $r)
             ->whereNotNull('study_program')
             ->pluck('study_program');
 
+        $fromUsers = DB::table('users')
+            ->whereNotNull('study_program')
+            ->pluck('study_program');
+
+        $fromMaster = DB::table('master_data')
+            ->whereRaw("LOWER(category) IN ('program studi', 'program_studi')")
+            ->where('is_active', true)
+            ->pluck('name');
+
         return $fromCourses->merge($fromLecturers)
+            ->merge($fromUsers)
+            ->merge($fromMaster)
             ->map(fn ($v) => trim($v))
             ->filter()
             ->unique()

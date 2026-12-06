@@ -133,7 +133,12 @@
                 {{-- Hanya tampil untuk role kaprodi dan dosen --}}
                 <label id="field-prodi" style="display:none">
                     <span>Program studi</span>
-                    <input class="input" name="study_program" value="{{ old('study_program') }}" disabled>
+                    <select class="input" name="study_program" disabled>
+                        <option value="">-- Pilih Program Studi --</option>
+                        @foreach($studyPrograms as $sp)
+                            <option value="{{ $sp }}" @selected(old('study_program') === $sp)>{{ $sp }}</option>
+                        @endforeach
+                    </select>
                     <small class="muted">Wajib untuk Kaprodi dan Dosen.</small>
                 </label>
 
@@ -175,7 +180,7 @@
 
                     function toggle(el, show) {
                         el.style.display = show ? '' : 'none';
-                        el.querySelectorAll('input').forEach(function (i) { i.disabled = !show; });
+                        el.querySelectorAll('input, select').forEach(function (i) { i.disabled = !show; });
                     }
 
                     function sync() {
@@ -184,7 +189,7 @@
 
                         toggle(prodi, needProdi);
                         toggle(lecturer, r === 'dosen');
-                        prodi.querySelector('input').required = needProdi;
+                        prodi.querySelector('select').required = needProdi;
                     }
 
                     role.addEventListener('change', sync);

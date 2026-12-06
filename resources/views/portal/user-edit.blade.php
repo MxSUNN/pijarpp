@@ -51,7 +51,12 @@
 
             <label id="field-prodi">
                 <span>Program studi</span>
-                <input class="input" name="study_program" value="{{ old('study_program', $user->study_program) }}">
+                <select class="input" name="study_program">
+                    <option value="">-- Pilih Program Studi --</option>
+                    @foreach($studyPrograms as $sp)
+                        <option value="{{ $sp }}" @selected(old('study_program', $user->study_program) === $sp)>{{ $sp }}</option>
+                    @endforeach
+                </select>
                 <small class="muted">Wajib untuk Kaprodi dan Dosen.</small>
             </label>
 
@@ -95,7 +100,7 @@
 
         function toggle(el, show) {
             el.style.display = show ? '' : 'none';
-            el.querySelectorAll('input').forEach(function (i) { i.disabled = !show; });
+            el.querySelectorAll('input, select').forEach(function (i) { i.disabled = !show; });
         }
 
         function sync() {

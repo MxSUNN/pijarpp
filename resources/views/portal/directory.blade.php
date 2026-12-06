@@ -79,19 +79,13 @@
 
         <h2 class="wide">Tambah data</h2>
 
-        @foreach([
-            'name' => 'Nama',
-            'institution' => 'Institusi',
-            'study_program' => 'Program studi',
-            'position' => 'Jabatan',
-            'competencies' => 'Kompetensi',
-            'qualification' => 'Kualifikasi',
-            'expertise' => 'Keahlian',
-            'industry' => 'Industri',
-            'contact_name' => 'Kontak person',
-            'contact' => 'Kontak',
-        ] as $k => $l)
-            <label>
+        @php
+            // Kolom teks panjang tampil sebagai textarea (sama seperti halaman edit)
+            $panjang = ['competencies', 'qualification', 'expertise'];
+        @endphp
+
+        @foreach($fields as $k => $l)
+            <label class="{{ in_array($k, $panjang, true) ? 'wide' : '' }}">
                 <span>{{ $l }}</span>
 
                 @if($k === 'study_program' && $type === 'lecturers')
@@ -101,10 +95,13 @@
                             <option value="{{ $sp }}" @selected(old('study_program') === $sp)>{{ $sp }}</option>
                         @endforeach
                     </select>
+                @elseif(in_array($k, $panjang, true))
+                    <textarea name="{{ $k }}">{{ old($k) }}</textarea>
                 @else
                     <input
                         class="input"
                         name="{{ $k }}"
+                        value="{{ old($k) }}"
                         @if($k === 'name')
                             required
                         @endif

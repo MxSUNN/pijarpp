@@ -28,7 +28,7 @@
             </p>
 
             <label>
-                <span>Email</span>
+                <span>Email Pengguna</span>
 
                 <input
                     class="input"
