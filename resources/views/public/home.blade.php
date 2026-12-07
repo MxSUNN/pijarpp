@@ -13,27 +13,39 @@
 
 <body>
 
-    <section class="public-hero">
+    <section class="public-hero public-hero--gradient public-hero--peek"
+        style="--hero-photo: url('{{ asset('images/hero-perpustakaan.jpg') }}')">
 
         <p class="eyebrow">PRAKTISI MENGAJAR</p>
 
-        <h1 style="font-size:clamp(42px,7vw,82px);max-width:900px;line-height:.95;margin:20px 0">
+        <h1 class="public-hero__title" style="font-size:clamp(42px,7vw,82px);max-width:900px;line-height:.95;margin:20px 0">
             Kolaborasi kampus dan industri yang lebih terarah.
         </h1>
 
-        <p style="max-width:650px;color:#c7dace">
-            Kelola pengajuan, praktisi, mitra, jadwal, dan bahan mengajar dalam satu portal.
+        <p style="max-width:650px;color:#fff">
+            Kelola pengajuan, praktisi, mitra, jadwal, dan bahan mengajar dengan Sistem.
         </p>
 
         @auth
-            <a class="btn orange" href="{{ route('portal.dashboard') }}" style="margin-top:24px">
+            <a class="btn hero-cta" href="{{ route('portal.dashboard') }}" style="margin-top:24px">
                 Buka Portal
             </a>
         @else
-            <a class="btn orange" href="{{ route('login') }}" style="margin-top:24px">
+            <a class="btn hero-cta" href="{{ route('login') }}" style="margin-top:24px">
                 Masuk 
             </a>
         @endauth
+
+        {{-- Maskot mengintip: muncul, tersenyum & menyapa saat kursor mendekat --}}
+        <div class="hero-peek" data-hero-peek>
+            <p class="hero-peek__bubble" role="status">Hallo, Selamat Datang di <span class="hero-peek__brand">Pijar-HUB</span></p>
+            <div class="hero-peek__body">
+                <div class="hero-peek__wobble">
+                    <img class="hero-peek__face hero-peek__face--normal" src="{{ asset('images/maskot-normal.webp') }}" alt="">
+                    <img class="hero-peek__face hero-peek__face--smile" src="{{ asset('images/maskot-senyum.webp') }}" alt="">
+                </div>
+            </div>
+        </div>
 
     </section>
 
@@ -80,6 +92,46 @@
         </div>
 
     </main>
+
+    <script>
+        // Maskot muncul & tersenyum saat kursor mendekat
+        (function () {
+            const peek = document.querySelector('[data-hero-peek]');
+            if (!peek) return;
+
+            const NEAR = 220; // jarak (px) dari maskot yang dianggap "dekat"
+            let frame = null;
+            let pointer = null;
+
+            function check() {
+                frame = null;
+                if (!pointer) return peek.classList.remove('is-near');
+                const r = peek.getBoundingClientRect();
+                const dx = Math.max(r.left - pointer.x, 0, pointer.x - r.right);
+                const dy = Math.max(r.top - pointer.y, 0, pointer.y - r.bottom);
+                peek.classList.toggle('is-near', Math.hypot(dx, dy) < NEAR);
+            }
+
+            function track(x, y) {
+                pointer = { x: x, y: y };
+                if (!frame) frame = requestAnimationFrame(check);
+            }
+
+            window.addEventListener('pointermove', function (e) {
+                if (e.pointerType === 'mouse' || e.pointerType === 'pen') track(e.clientX, e.clientY);
+            }, { passive: true });
+            window.addEventListener('scroll', function () { if (!frame) frame = requestAnimationFrame(check); }, { passive: true });
+            document.documentElement.addEventListener('mouseleave', function () {
+                pointer = null;
+                check();
+            });
+
+            // Layar sentuh: ketuk maskot untuk memunculkan / menyembunyikan
+            peek.addEventListener('pointerup', function (e) {
+                if (e.pointerType === 'touch') peek.classList.toggle('is-near');
+            });
+        })();
+    </script>
 
 </body>
 </html>
