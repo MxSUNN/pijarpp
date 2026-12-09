@@ -39,7 +39,7 @@
 
             <label>
                 <span>Role</span>
-                <select name="role" @disabled($akunSendiri)>
+                <select name="role" id="edit-role" @disabled($akunSendiri)>
                     @foreach($roles as $r)
                         <option value="{{ $r }}" @selected(old('role', $user->role) === $r)>{{ $r }}</option>
                     @endforeach
@@ -49,46 +49,38 @@
                 @endif
             </label>
 
-            <label>
+            <label id="field-prodi">
                 <span>Program studi</span>
-                <input class="input" name="study_program" value="{{ old('study_program', $user->study_program) }}">
+                <select class="input" name="study_program">
+                    <option value="">-- Pilih Program Studi --</option>
+                    @foreach($studyPrograms as $sp)
+                        <option value="{{ $sp }}" @selected(old('study_program', $user->study_program) === $sp)>{{ $sp }}</option>
+                    @endforeach
+                </select>
+                <small class="muted">Wajib untuk Kaprodi dan Dosen.</small>
             </label>
 
-            <label>
+            <label id="field-lecturer">
                 <span>ID dosen</span>
                 <input class="input" name="lecturer_id" value="{{ old('lecturer_id', $user->lecturer_id) }}">
+                <small class="muted">Terisi otomatis untuk akun dosen baru.</small>
             </label>
 
         </div>
 
         @if($user->role === 'dosen')
-            <div style="margin-top:20px">
-                <strong>Mata kuliah yang diampu (maksimal 4)</strong>
-
-                @if($user->lecturer_id)
-                    <input type="hidden" name="has_courses" value="1">
-
-                    <div id="course-list" style="margin-top:10px;display:grid;gap:8px">
-                        @forelse($courses as $c)
-                            <label style="display:flex;gap:8px;align-items:center">
-                                <input type="checkbox"
-                                       name="course_ids[]"
-                                       value="{{ $c->id }}"
-                                       @checked(in_array($c->id, old('course_ids', $selectedCourseIds)))>
-                                <span>{{ $c->course_code }} - {{ $c->course_name }} ({{ $c->credits }} SKS)</span>
-                            </label>
-                        @empty
-                            <small class="muted">Belum ada mata kuliah untuk program studi ini.</small>
-                        @endforelse
-                    </div>
-
-                    @error('course_ids')
-                        <small class="error">{{ $message }}</small>
-                    @enderror
-                @else
-                    <p class="muted">Isi kolom ID dosen lebih dulu, simpan, lalu buka halaman ini lagi untuk memilih mata kuliah.</p>
-                @endif
-            </div>
+            @if($user->lecturer_id)
+                <div style="margin-top:20px">
+                    @include('portal._lecturer-courses', [
+                        'courses'  => $courses,
+                        'selected' => $selectedCourseIds,
+                    ])
+                </div>
+            @else
+                <p class="muted" style="margin-top:20px">
+                    Isi kolom ID dosen lebih dulu, simpan, lalu buka halaman ini lagi untuk memilih mata kuliah.
+                </p>
+            @endif
         @endif
 
         <div style="margin-top:20px;display:flex;gap:10px">
@@ -100,18 +92,26 @@
 </section>
 
 <script>
-    document.addEventListener('DOMContentLoaded', function () {
-        const boxes = document.querySelectorAll('#course-list input[type="checkbox"]');
-        boxes.forEach(function (box) {
-            box.addEventListener('change', function () {
-                const checked = document.querySelectorAll('#course-list input:checked').length;
-                if (checked > 4) {
-                    box.checked = false;
-                    alert('Satu dosen maksimal mengampu 4 mata kuliah.');
-                }
-            });
-        });
-    });
+    // Program studi dan ID dosen hanya relevan untuk role tertentu
+    (function () {
+        const role = document.getElementById('edit-role');
+        const prodi = document.getElementById('field-prodi');
+        const lecturer = document.getElementById('field-lecturer');
+
+        function toggle(el, show) {
+            el.style.display = show ? '' : 'none';
+            el.querySelectorAll('input, select').forEach(function (i) { i.disabled = !show; });
+        }
+
+        function sync() {
+            const r = role.value;
+            toggle(prodi, r === 'kaprodi' || r === 'dosen');
+            toggle(lecturer, r === 'dosen');
+        }
+
+        role.addEventListener('change', sync);
+        sync();
+    })();
 </script>
 
 @endsection

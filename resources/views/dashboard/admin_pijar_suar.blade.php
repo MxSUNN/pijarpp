@@ -5,13 +5,16 @@
 
 @section('content')
 
-    <p class="eyebrow">RINGKASAN AKADEMIK</p>
-
-    <h1 class="title">Dashboard</h1>
-
-    <p class="muted">
-        Informasi sesuai cakupan akses {{ auth()->user()->name }}.
-    </p>
+    {{-- ===== HEADER SELAMAT DATANG ===== --}}
+    @include('dashboard.partials.welcome-hero', [
+        'eyebrow'     => 'ADMIN PIJAR-SUAR · PENGELOLA PROGRAM',
+        'text'        => 'Berikut ringkasan pengajuan praktisi mengajar dari seluruh program studi. Tinjau pengajuan yang masuk dan berikan keputusan persetujuan tepat waktu.',
+        'ctaLabel'    => 'Tinjau Pengajuan',
+        'ctaUrl'      => route('portal.submissions'),
+        'metricLabel' => 'Menunggu keputusan',
+        'metricValue' => $awaitingDecision,
+        'metricNote'  => 'pengajuan belum diputuskan',
+    ])
 
     <div class="grid stats">
         @foreach ($stats as $label => $value)

@@ -5,13 +5,16 @@
 
 @section('content')
 
-    <p class="eyebrow">RINGKASAN PORTAL</p>
-
-    <h1 class="title">Dashboard</h1>
-
-    <p class="muted">
-        Informasi sesuai cakupan akses {{ auth()->user()->name }}.
-    </p>
+    {{-- ===== HEADER SELAMAT DATANG ===== --}}
+    @include('dashboard.partials.welcome-hero', [
+        'eyebrow'     => 'ADMIN KERJA SAMA · PENGELOLA MITRA',
+        'text'        => 'Berikut ringkasan pengajuan yang telah disetujui dan kebutuhan mitranya. Pastikan setiap pengajuan mendapatkan mitra industri yang sesuai.',
+        'ctaLabel'    => 'Kelola Data Mitra',
+        'ctaUrl'      => route('portal.directory', 'partners'),
+        'metricLabel' => 'Belum ada mitra',
+        'metricValue' => $withoutPartner,
+        'metricNote'  => 'pengajuan disetujui menunggu mitra',
+    ])
 
     <div class="grid stats">
         @foreach ($stats as $label => $value)

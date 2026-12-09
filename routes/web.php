@@ -7,6 +7,7 @@ use App\Http\Controllers\Dashboard\DashboardRedirectController;
 use App\Http\Controllers\Dashboard\DosenDashboardController;
 use App\Http\Controllers\Dashboard\KaprodiDashboardController;
 use App\Http\Controllers\Dashboard\SuperAdminDashboardController;
+use App\Http\Controllers\ImportController;
 use App\Http\Controllers\PortalController;
 use App\Http\Controllers\PublicController;
 use Illuminate\Support\Facades\Route;
@@ -153,6 +154,23 @@ Route::middleware('auth')->prefix('dashboard')->name('portal.')->group(function 
         ->middleware('role:super_admin')
         ->name('administration.toggle');
         
+    // Impor data (khusus super admin)
+    Route::get('/impor', [ImportController::class, 'index'])
+        ->middleware('role:super_admin')
+        ->name('import');
+
+    Route::get('/impor/template/{format}/{sheet?}', [ImportController::class, 'template'])
+        ->middleware('role:super_admin')
+        ->name('import.template');
+
+    Route::post('/impor/periksa', [ImportController::class, 'preview'])
+        ->middleware('role:super_admin')
+        ->name('import.preview');
+
+    Route::post('/impor/simpan', [ImportController::class, 'commit'])
+        ->middleware('role:super_admin')
+        ->name('import.commit');
+
     // Dokumen
     Route::get('/dokumen', [PortalController::class, 'documents'])
         ->name('documents');

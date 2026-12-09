@@ -5,13 +5,16 @@
 
 @section('content')
 
-    <p class="eyebrow">RINGKASAN AKADEMIK</p>
-
-    <h1 class="title">Dashboard</h1>
-
-    <p class="muted">
-        Informasi sesuai cakupan akses {{ auth()->user()->name }}.
-    </p>
+    {{-- ===== HEADER SELAMAT DATANG ===== --}}
+    @include('dashboard.partials.welcome-hero', [
+        'eyebrow'     => 'DOSEN' . (auth()->user()->study_program ? ' · ' . strtoupper(auth()->user()->study_program) : ''),
+        'text'        => 'Berikut ringkasan pengajuan dan jadwal mengajar Anda bersama praktisi. Lengkapi bahan mengajar sebelum jadwal perkuliahan dimulai.',
+        'ctaLabel'    => 'Lengkapi Bahan Mengajar',
+        'ctaUrl'      => route('portal.materials'),
+        'metricLabel' => 'Jadwal mendatang',
+        'metricValue' => $mySchedules,
+        'metricNote'  => 'sesi mengajar mulai hari ini',
+    ])
 
     <div class="grid stats">
         @foreach ($stats as $label => $value)

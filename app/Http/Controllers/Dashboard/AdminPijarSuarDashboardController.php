@@ -18,6 +18,10 @@ class AdminPijarSuarDashboardController extends BaseDashboardController
                 ->latest()
                 ->limit(5)
                 ->get(),
+            // Header: pengajuan yang masih menunggu keputusan (diajukan / ditinjau)
+            'awaitingDecision' => (clone $query)
+                ->whereIn('approval_status', ['submitted', 'under_review'])
+                ->count(),
             'charts' => [
                 'bar' => $this->groupedChart($query, 'study_program', 'Pengajuan per Program Studi', 'Tanpa prodi'),
                 'pie' => $this->statusChart($query),

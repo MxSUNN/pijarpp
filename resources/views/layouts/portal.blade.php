@@ -229,6 +229,13 @@
                     </a>
 
                     <a
+                        class="{{ request()->routeIs('portal.import*') ? 'active' : '' }}"
+                        href="{{ route('portal.import') }}"
+                    >
+                        Impor Data
+                    </a>
+
+                    <a
                         class="{{ $urlNow === route('portal.administration', 'audit') ? 'active' : '' }}"
                         href="{{ route('portal.administration', 'audit') }}"
                     >

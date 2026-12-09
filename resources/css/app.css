@@ -434,6 +434,49 @@
         color: var(--color-pijar);
         font-size: 11px;
         font-weight: 900;
+        white-space: nowrap; /* jangan terpotong jadi dua baris */
+    }
+
+    /* Badge status pengajuan: titik warna + warna per status (sama dengan grafik) */
+    .badge--status {
+        align-items: center;
+        gap: 6px;
+        padding: 5px 11px;
+        border: 1px solid transparent;
+    }
+
+    .badge--status::before {
+        content: '';
+        width: 7px;
+        height: 7px;
+        border-radius: 50%;
+        background: currentColor;
+        flex-shrink: 0;
+    }
+
+    .badge--approved {
+        background: #e3f5ea;
+        border-color: #b9e4c9;
+        color: #1f7a48;
+    }
+
+    .badge--revision_required {
+        background: #fdf0e3;
+        border-color: #f5cfa8;
+        color: #b9601a;
+    }
+
+    .badge--rejected {
+        background: #fbe8e6;
+        border-color: #f0c2bd;
+        color: #a8382d;
+    }
+
+    .badge--submitted,
+    .badge--under_review {
+        background: #eef2f0;
+        border-color: #d5dfd9;
+        color: #4d6157;
     }
 
     .flash {
@@ -479,6 +522,172 @@
         background: #123f2b;
         color: white;
         padding: 70px 6vw;
+    }
+
+    /* Hero beranda: foto perpustakaan dengan gradasi hijau tipis di sisi teks (kiri),
+       memudar ke kanan agar foto tetap terlihat */
+    .public-hero--gradient {
+        background:
+            linear-gradient(
+                90deg,
+                rgba(13, 51, 34, 0.55) 0%,
+                rgba(13, 51, 34, 0.38) 45%,
+                rgba(13, 51, 34, 0.08) 100%
+            ),
+            var(--hero-photo, none) center / cover no-repeat,
+            #123f2b;
+    }
+
+    /* Bayangan gelap di belakang teks agar terbaca di atas foto (hanya di hero beranda) */
+    .public-hero--gradient .eyebrow,
+    .public-hero--gradient h1,
+    .public-hero--gradient p:not(.hero-peek__bubble) {
+        text-shadow:
+            0 1px 2px rgba(0, 0, 0, 0.75),
+            0 2px 10px rgba(0, 0, 0, 0.65),
+            0 0 28px rgba(0, 0, 0, 0.5);
+    }
+
+    /* ---------- Maskot mengintip di hero beranda ---------- */
+
+    .public-hero--peek {
+        position: relative;
+        overflow: hidden;
+        /* ukuran & jarak maskot dari tepi kanan */
+        --peek-size: clamp(210px, 26vw, 330px);
+        --peek-right: 11vw;
+        /* ruang di kanan agar maskot tidak menutupi teks */
+        padding-right: calc(var(--peek-right) + var(--peek-size) * 0.85);
+    }
+
+    .hero-peek {
+        position: absolute;
+        right: var(--peek-right);
+        bottom: 0;
+        width: var(--peek-size);
+        aspect-ratio: 500 / 471;
+        cursor: default;
+        -webkit-tap-highlight-color: transparent;
+    }
+
+    /* Badan maskot: turun (mengintip) secara bawaan, naik saat kursor dekat */
+    .hero-peek__body {
+        position: absolute;
+        inset: 0;
+        transform: translateY(42%);
+        transition: transform 0.55s cubic-bezier(0.34, 1.45, 0.64, 1);
+    }
+
+    .hero-peek.is-near .hero-peek__body {
+        transform: translateY(0);
+    }
+
+    /* Goyang kiri-kanan pelan, berporos di bawah */
+    .hero-peek__wobble {
+        position: absolute;
+        inset: 0;
+        transform-origin: 50% 100%;
+        animation: hero-peek-wobble 3.2s ease-in-out infinite alternate;
+    }
+
+    @keyframes hero-peek-wobble {
+        from { transform: rotate(-4deg); }
+        to   { transform: rotate(4deg); }
+    }
+
+    .hero-peek__face {
+        position: absolute;
+        left: 0;
+        bottom: 0;
+        width: 100%;
+        height: auto;
+        filter: drop-shadow(0 -6px 18px rgba(0, 0, 0, 0.25));
+        transition: opacity 0.25s ease;
+        user-select: none;
+        -webkit-user-drag: none;
+    }
+
+    .hero-peek__face--smile { opacity: 0; }
+    .hero-peek.is-near .hero-peek__face--smile { opacity: 1; }
+    .hero-peek.is-near .hero-peek__face--normal { opacity: 0; }
+
+    /* Balon teks */
+    .hero-peek__bubble {
+        position: absolute;
+        right: 0;
+        bottom: calc(100% + 14px);
+        width: max-content;
+        max-width: 210px;
+        margin: 0;
+        padding: 12px 16px;
+        border-radius: 18px;
+        background: #fff;
+        color: var(--color-pijar);
+        font-size: 14px;
+        font-weight: 800;
+        line-height: 1.35;
+        box-shadow: 0 12px 30px rgba(0, 0, 0, 0.25);
+        opacity: 0;
+        transform: translateY(10px) scale(0.85);
+        transform-origin: 60% 100%;
+        transition: opacity 0.25s ease, transform 0.35s cubic-bezier(0.34, 1.45, 0.64, 1);
+        pointer-events: none;
+        z-index: 1;
+    }
+
+    /* "Pijar-HUB" di balon: kuning keemasan seperti pinggiran topi maskot */
+    .hero-peek__brand {
+        color: #e0a100;
+        white-space: nowrap;
+    }
+
+    /* Ekor balon */
+    .hero-peek__bubble::after {
+        content: "";
+        position: absolute;
+        left: 40%;
+        bottom: -8px;
+        border: 9px solid transparent;
+        border-top-color: #fff;
+        border-bottom: 0;
+    }
+
+    .hero-peek.is-near .hero-peek__bubble {
+        opacity: 1;
+        transform: none;
+        transition-delay: 0.2s;
+    }
+
+    @media (max-width: 760px) {
+        .public-hero--peek {
+            --peek-size: 180px;
+            --peek-right: 10vw;
+            padding-right: 6vw;
+            padding-bottom: 170px;
+        }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+        .hero-peek__wobble { animation: none; }
+        .hero-peek__body,
+        .hero-peek__bubble { transition: opacity 0.2s ease; }
+    }
+
+    /* Tombol "Masuk" / "Buka Portal" di hero beranda: hijau muda, teks putih */
+    .hero-cta {
+        background: #3fa86e;
+        color: #fff;
+        box-shadow: 0 6px 18px rgba(0, 0, 0, 0.25);
+    }
+
+    .hero-cta:hover {
+        background: #359160;
+    }
+
+    /* Judul beranda: oranye muda, tebal */
+    .public-hero__title {
+        color: #FFC48A;
+        font-weight: 800;
     }
 
     .public-main {

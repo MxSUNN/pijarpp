@@ -11,12 +11,6 @@ class AdminKermaDashboardController extends BaseDashboardController
     {
         $approved = $this->submissionsQuery($request)->where('approval_status', 'approved');
 
-        $partner = $this->groupedChart($approved, 'partner_status', 'Status Mitra (pengajuan disetujui)');
-        $partner['labels'] = array_map(
-            fn ($s) => ['assigned' => 'Sudah ada mitra', 'not_assigned' => 'Belum ada mitra'][$s] ?? $s,
-            $partner['labels']
-        );
-
         return view('dashboard.admin_kerma', $this->baseData($request) + [
             // Pengajuan disetujui yang mitranya belum ditugaskan
             'needAssignment' => DB::table('submissions')
@@ -25,9 +19,15 @@ class AdminKermaDashboardController extends BaseDashboardController
                 ->latest()
                 ->limit(5)
                 ->get(),
+            // Header: pengajuan disetujui yang belum punya mitra
+            'withoutPartner' => (clone $approved)->where('partner_status', 'not_assigned')->count(),
             'charts' => [
-                'bar' => $this->groupedChart($approved, 'study_program', 'Pengajuan Disetujui per Program Studi', 'Tanpa prodi'),
-                'pie' => $partner,
+                // Bar ditumpuk per status mitra, sama dengan pie di sebelahnya
+                'bar' => $this->groupedChart(
+                    $approved, 'study_program', 'Pengajuan Disetujui per Program Studi', 'Tanpa prodi',
+                    'partner_status', self::PARTNER_LABELS,
+                ),
+                'pie' => $this->partnerChart($approved, 'Status Mitra (pengajuan disetujui)'),
             ],
         ]);
     }

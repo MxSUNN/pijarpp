@@ -5,13 +5,16 @@
 
 @section('content')
 
-    <p class="eyebrow">RINGKASAN AKADEMIK</p>
-
-    <h1 class="title">Dashboard</h1>
-
-    <p class="muted">
-        Informasi sesuai cakupan akses {{ auth()->user()->name }}.
-    </p>
+    {{-- ===== HEADER SELAMAT DATANG ===== --}}
+    @include('dashboard.partials.welcome-hero', [
+        'eyebrow'     => 'KETUA PROGRAM STUDI' . (auth()->user()->study_program ? ' · ' . strtoupper(auth()->user()->study_program) : ''),
+        'text'        => 'Berikut ringkasan pengajuan praktisi mengajar di program studi Anda. Pantau status persetujuan dan tindak lanjuti pengajuan yang memerlukan revisi.',
+        'ctaLabel'    => 'Buat Pengajuan Baru',
+        'ctaUrl'      => route('portal.submissions.create'),
+        'metricLabel' => 'Perlu revisi',
+        'metricValue' => $stats['Perlu revisi'] ?? 0,
+        'metricNote'  => 'pengajuan menunggu tindak lanjut',
+    ])
 
     <div class="grid stats">
         @foreach ($stats as $label => $value)

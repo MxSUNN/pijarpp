@@ -109,26 +109,44 @@
                     'name' => 'Nama',
                     'email' => 'Email',
                     'password' => 'Password awal',
-                    'study_program' => 'Program studi',
-                    'lecturer_id' => 'ID dosen',
                 ] as $k => $l)
                     <label>
                         <span>{{ $l }}</span>
                         <input
                             class="input"
                             name="{{ $k }}"
-                            @if(in_array($k, ['name', 'email', 'password'])) required @endif
+                            value="{{ $k === 'password' ? '' : old($k) }}"
+                            required
                         >
                     </label>
                 @endforeach
 
                 <label>
                     <span>Role</span>
-                    <select name="role">
+                    <select name="role" id="new-role">
                         @foreach(['super_admin', 'admin_pijar_suar', 'admin_kerma', 'kaprodi', 'dosen'] as $r)
-                            <option>{{ $r }}</option>
+                            <option value="{{ $r }}" @selected(old('role') === $r)>{{ $r }}</option>
                         @endforeach
                     </select>
+                </label>
+
+                {{-- Hanya tampil untuk role kaprodi dan dosen --}}
+                <label id="field-prodi" style="display:none">
+                    <span>Program studi</span>
+                    <select class="input" name="study_program" disabled>
+                        <option value="">-- Pilih Program Studi --</option>
+                        @foreach($studyPrograms as $sp)
+                            <option value="{{ $sp }}" @selected(old('study_program') === $sp)>{{ $sp }}</option>
+                        @endforeach
+                    </select>
+                    <small class="muted">Wajib untuk Kaprodi dan Dosen.</small>
+                </label>
+
+                {{-- Hanya tampil untuk role dosen --}}
+                <label id="field-lecturer" style="display:none">
+                    <span>ID dosen (opsional)</span>
+                    <input class="input" name="lecturer_id" value="{{ old('lecturer_id') }}" disabled>
+                    <small class="muted">Kosongkan saja. Data dosen dibuat atau dihubungkan otomatis lewat email.</small>
                 </label>
             @else
                 <label>
@@ -151,5 +169,33 @@
                 <button class="btn primary">Simpan</button>
             </div>
         </form>
+
+        @if($type === 'users')
+            <script>
+                // Kolom program studi dan ID dosen menyesuaikan role yang dipilih
+                (function () {
+                    const role = document.getElementById('new-role');
+                    const prodi = document.getElementById('field-prodi');
+                    const lecturer = document.getElementById('field-lecturer');
+
+                    function toggle(el, show) {
+                        el.style.display = show ? '' : 'none';
+                        el.querySelectorAll('input, select').forEach(function (i) { i.disabled = !show; });
+                    }
+
+                    function sync() {
+                        const r = role.value;
+                        const needProdi = r === 'kaprodi' || r === 'dosen';
+
+                        toggle(prodi, needProdi);
+                        toggle(lecturer, r === 'dosen');
+                        prodi.querySelector('select').required = needProdi;
+                    }
+
+                    role.addEventListener('change', sync);
+                    sync();
+                })();
+            </script>
+        @endif
     @endif
 @endsection

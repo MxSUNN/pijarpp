@@ -1,69 +1,145 @@
 import './bootstrap';
-import Chart from 'chart.js/auto';
+import Chart, { Tooltip } from 'chart.js/auto';
+
+/*
+ * Posisi tooltip "samping": gelembung muncul di sebelah kelompok batang,
+ * tidak menutupi batangnya. Di kanan kalau muat, kalau tidak di kiri.
+ */
+Tooltip.positioners.samping = function (items) {
+    const batang = items
+        .map((i) => i.element)
+        .filter((b) => Number.isFinite(b.x) && Number.isFinite(b.y) && Number.isFinite(b.base));
+    if (!batang.length) return false;
+
+    const kanan = Math.max(...batang.map((b) => b.x + b.width / 2));
+    const kiri = Math.min(...batang.map((b) => b.x - b.width / 2));
+    const atas = Math.min(...batang.map((b) => b.y));
+    const y = (atas + batang[0].base) / 2; // tengah batang tertinggi
+
+    const area = this.chart.chartArea;
+    const lebarTooltip = this.width || 170;
+    const jarak = 10;
+
+    return kanan + jarak + lebarTooltip <= area.right + 30
+        ? { x: kanan + jarak, y, xAlign: 'left', yAlign: 'center' }
+        : { x: kiri - jarak, y, xAlign: 'right', yAlign: 'center' };
+};
 
 /* ==========================================================
    Grafik dashboard (lihat dashboard/partials/charts.blade.php)
 ========================================================== */
 
-// Hijau muda transparan: isi semi-transparan, garis tepi hijau muda solid.
-const hijau = '74, 196, 120'; // #4AC478
-const hijauIsi = `rgba(${hijau}, 0.4)`;
-const hijauGaris = `rgb(${hijau})`;
-// Irisan pie: hijau muda yang sama dengan tingkat transparansi berbeda supaya tetap bisa dibedakan.
-const warnaGrafik = [0.7, 0.5, 0.35, 0.25, 0.17, 0.1].map((a) => `rgba(${hijau}, ${a})`);
+// Satu warna per status, dipakai bersama oleh pie dan bar supaya keduanya cocok.
+// Isi transparan + garis tepi solid. "Perlu revisi" oranye, sisanya nuansa hijau muda.
+const warnaStatus = {
+    approved:          '74, 196, 120',  // hijau muda   - Disetujui
+    revision_required: '232, 137, 58',  // oranye       - Perlu revisi
+    submitted:         '120, 205, 160', // hijau pucat  - Diajukan
+    under_review:      '46, 150, 100',  // hijau tua    - Ditinjau
+    rejected:          '200, 80, 70',   // merah bata   - Ditolak
+    assigned:          '74, 196, 120',  // hijau muda   - Sudah ada mitra
+    not_assigned:      '232, 137, 58',  // oranye       - Belum ada mitra
+};
+const hijau = warnaStatus.approved;
+const warnaCadangan = [0.7, 0.5, 0.35, 0.25, 0.17, 0.1].map((a) => `rgba(${hijau}, ${a})`);
+
+const isi = (key, i, a = 0.45) => (warnaStatus[key] ? `rgba(${warnaStatus[key]}, ${a})` : warnaCadangan[i % warnaCadangan.length]);
+const garis = (key) => `rgb(${warnaStatus[key] ?? hijau})`;
 
 document.querySelectorAll('canvas[data-chart]').forEach((canvas) => {
     const jenis = canvas.dataset.chart;
     const labels = JSON.parse(canvas.dataset.labels || '[]');
     const data = JSON.parse(canvas.dataset.values || '[]');
+    const keys = JSON.parse(canvas.dataset.keys || '[]');
+    const series = JSON.parse(canvas.dataset.series || '[]');
+    const bertumpuk = jenis === 'bar' && series.length > 0;
 
-    const dataset = jenis === 'bar'
-        ? {
-            label: 'Pengajuan',
-            data,
-            backgroundColor: hijauIsi,
-            borderColor: hijauGaris,
+    // Lebar kelompok batang disesuaikan dengan jumlah batangnya, supaya batang-batang
+    // satu kelompok berdampingan rapat di bawah labelnya (tidak terpencar jauh).
+    const lebarBatang = 40;
+    const jarakBatang = 90; // jarak lega antar batang status, seperti grafik Kaprodi
+    const jumlahBatang = bertumpuk ? series.length : 1;
+    const lebarKelompok = (lebarArea) => {
+        const ruangPerLabel = Math.max(lebarArea, 1) / Math.max(labels.length, 1);
+        return Math.min(0.9, (jumlahBatang * (lebarBatang + jarakBatang)) / ruangPerLabel);
+    };
+    const lebarAwal = (canvas.parentElement?.clientWidth || 600) - 50; // kurangi sumbu Y
+
+    const datasets = jenis === 'bar'
+        // Bar: satu batang per status di setiap kelompok.
+        ? (bertumpuk ? series : [{ key: 'approved', label: 'Pengajuan', data }]).map((s, i) => ({
+            label: s.label,
+            // 0 → null + skipNull: status yang kosong tidak memakan tempat,
+            // jadi batang yang ada tetap di tengah di bawah labelnya.
+            data: s.data.map((v) => (v > 0 ? v : null)),
+            skipNull: true,
+            backgroundColor: isi(s.key, i),
+            borderColor: garis(s.key),
             borderWidth: 2,
             borderRadius: 6,
-            maxBarThickness: 48,
-            hoverBackgroundColor: `rgba(${hijau}, 0.75)`, // batang lebih pekat saat disorot
-        }
-        : {
+            maxBarThickness: lebarBatang,
+            barPercentage: lebarBatang / (lebarBatang + jarakBatang), // sisa ruang = jarak antar batang status
+            categoryPercentage: lebarKelompok(lebarAwal),              // dihitung ulang saat ukuran berubah
+            hoverBackgroundColor: isi(s.key, i, 0.75), // lebih pekat saat disorot
+        }))
+        : [{
             data,
-            backgroundColor: warnaGrafik,
-            borderColor: hijauGaris,
+            backgroundColor: keys.map((k, i) => isi(k, i, 0.6)),
+            borderColor: keys.map((k) => garis(k)),
             borderWidth: 1.5,
-            hoverOffset: 14,                              // irisan menonjol saat disorot
+            hoverOffset: 14,                            // irisan menonjol saat disorot
             hoverBorderWidth: 2.5,
-        };
+        }];
 
     new Chart(canvas, {
         type: jenis,
-        data: { labels, datasets: [dataset] },
+        data: { labels, datasets },
         options: {
             maintainAspectRatio: false,
+            // Saat layar / zoom berubah, hitung ulang lebar kelompok batang.
+            onResize: (chart, ukuran) => {
+                if (jenis !== 'bar') return;
+                chart.data.datasets.forEach((d) => { d.categoryPercentage = lebarKelompok(ukuran.width - 50); });
+            },
             animation: {
                 duration: 900,
                 easing: 'easeOutQuart',
-                animateRotate: true,                      // pie berputar saat dibuka
+                animateRotate: true,                    // pie berputar saat dibuka
                 animateScale: true,
             },
             hover: { animationDuration: 250 },
-            interaction: { mode: 'nearest', intersect: true },
+            // Bar: tooltip menampilkan semua status dalam satu batang sekaligus.
+            interaction: jenis === 'bar' ? { mode: 'index', intersect: false } : { mode: 'nearest', intersect: true },
             onHover: (e, aktif) => {
                 e.native.target.style.cursor = aktif.length ? 'pointer' : 'default';
             },
             plugins: {
-                legend: { display: jenis !== 'bar', position: 'bottom' },
+                legend: {
+                    display: jenis !== 'bar' || bertumpuk,
+                    position: 'bottom',
+                    labels: { usePointStyle: true, pointStyle: 'circle', boxWidth: 8, boxHeight: 8 }, // titik, bukan kotak
+                },
                 tooltip: {
+                    position: jenis === 'bar' ? 'samping' : 'average', // bar: di samping batang
+                    caretSize: 7,
                     backgroundColor: '#173226',
                     padding: 10,
                     cornerRadius: 10,
-                    displayColors: jenis !== 'bar',
+                    displayColors: true,
+                    usePointStyle: true,
+                    // Sembunyikan status yang nilainya 0 di batang itu.
+                    filter: (item) => jenis !== 'bar' || item.raw > 0,
+                    callbacks: jenis === 'bar' && bertumpuk
+                        ? { footer: (items) => `Total: ${data[items[0]?.dataIndex] ?? 0}` }
+                        : {},
                 },
             },
             scales: jenis === 'bar'
-                ? { y: { beginAtZero: true, ticks: { precision: 0 } } }
+                ? {
+                    // Batang per status berdiri sendiri-sendiri (berdampingan), tidak ditumpuk.
+                    x: { stacked: false },
+                    y: { stacked: false, beginAtZero: true, ticks: { precision: 0 } },
+                }
                 : {},
         },
     });
