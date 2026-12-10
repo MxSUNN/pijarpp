@@ -15,6 +15,7 @@ class PortalController extends Controller
     private const DIRECTORY_TYPES = ['lecturers', 'practitioners', 'partners'];
     private const ADMIN_TYPES = ['users', 'master', 'audit', 'recap'];
     private const ROLES = ['super_admin', 'admin_pijar_suar', 'admin_kerma', 'kaprodi', 'dosen'];
+
     private const DIRECTORY_ROLES = [
         'lecturers'     => ['super_admin', 'admin_pijar_suar'],
         'practitioners' => ['super_admin', 'admin_pijar_suar'],
@@ -66,103 +67,101 @@ class PortalController extends Controller
         ]);
     }
 
-    
+    public function submissions(Request $request)
+    {
+        // Query dasar dengan pembatasan berdasarkan role
+        $baseQuery = $this->scopedByRole(
+            DB::table('submissions'),
+            $request
+        );
 
-public function submissions(Request $request)
-{
-    // Query dasar dengan pembatasan berdasarkan role
-    $baseQuery = $this->scopedByRole(
-        DB::table('submissions'),
-        $request
-    );
+        // Admin Kerma hanya dapat melihat pengajuan yang disetujui
+        if ($request->user()->role === 'admin_kerma') {
+            $baseQuery->where('approval_status', 'approved');
+        }
 
-    // Admin Kerma hanya dapat melihat pengajuan yang disetujui
-    if ($request->user()->role === 'admin_kerma') {
-        $baseQuery->where('approval_status', 'approved');
+        // Menghitung total pengajuan dan jumlah setiap status
+        $counts = [
+            'total' => (clone $baseQuery)->count(),
+
+            'pending' => (clone $baseQuery)
+                ->where('approval_status', 'submitted')
+                ->count(),
+
+            'under_review' => (clone $baseQuery)
+                ->where('approval_status', 'under_review')
+                ->count(),
+
+            'approved' => (clone $baseQuery)
+                ->where('approval_status', 'approved')
+                ->count(),
+
+            'revision' => (clone $baseQuery)
+                ->where('approval_status', 'revision_required')
+                ->count(),
+        ];
+
+        // Query untuk tabel pengajuan
+        $query = clone $baseQuery;
+
+        if ($request->filled('status')) {
+            $query->where('approval_status', $request->status);
+        }
+
+        if ($request->filled('q')) {
+            $keyword = '%' . $request->q . '%';
+
+            $query->where(fn ($x) => $x
+                ->where('course_name', 'like', $keyword)
+                ->orWhere('code', 'like', $keyword));
+        }
+
+        // Pilihan jumlah pengajuan per halaman
+        $perPage = (int) $request->input('per_page', 10);
+
+        if (!in_array($perPage, [5, 10], true)) {
+            $perPage = 10;
+        }
+
+        return view('portal.submissions', [
+            'items' => $query->latest()
+                ->paginate($perPage)
+                ->withQueryString(),
+
+            'counts' => $counts,
+        ]);
     }
 
-    // Menghitung total pengajuan dan jumlah setiap status
-    $counts = [
-        'total' => (clone $baseQuery)->count(),
+    public function createSubmission(Request $r)
+    {
+        $user = $r->user();
 
-        'pending' => (clone $baseQuery)
-            ->where('approval_status', 'submitted')
-            ->count(),
+        $pairs = DB::table('course_lecturer')->get();
 
-        'under_review' => (clone $baseQuery)
-            ->where('approval_status', 'under_review')
-            ->count(),
+        $courseLecturers = $pairs->groupBy('course_id')
+            ->map(fn ($g) => $g->pluck('lecturer_id')->values());
 
-        'approved' => (clone $baseQuery)
-            ->where('approval_status', 'approved')
-            ->count(),
+        $lecturerCourses = $pairs->groupBy('lecturer_id')
+            ->map(fn ($g) => $g->pluck('course_id')->values());
 
-        'revision' => (clone $baseQuery)
-            ->where('approval_status', 'revision_required')
-            ->count(),
-    ];
+        return view('portal.submission-form', [
+            'lecturers' => DB::table('lecturers')
+                ->where('is_active', true)
+                ->where('study_program', $user->study_program)
+                ->orderBy('name')
+                ->get(),
 
-    // Query untuk tabel pengajuan
-    $query = clone $baseQuery;
+            'courses' => DB::table('courses')
+                ->where('study_program', $user->study_program)
+                ->orderBy('course_name')
+                ->get(),
 
-    if ($request->filled('status')) {
-        $query->where('approval_status', $request->status);
+            'courseLecturers' => $courseLecturers,
+            'lecturerCourses' => $lecturerCourses,
+        ]);
     }
 
-    if ($request->filled('q')) {
-        $keyword = '%' . $request->q . '%';
-
-        $query->where(fn ($x) => $x
-            ->where('course_name', 'like', $keyword)
-            ->orWhere('code', 'like', $keyword));
-    }
-
-    // Pilihan jumlah pengajuan per halaman
-    $perPage = (int) $request->input('per_page', 10);
-
-    if (!in_array($perPage, [5, 10], true)) {
-        $perPage = 10;
-    }
-
-    return view('portal.submissions', [
-        'items' => $query->latest()
-            ->paginate($perPage)
-            ->withQueryString(),
-
-        'counts' => $counts,
-    ]);
-}
-
- public function createSubmission(Request $r)
-{
-    $user = $r->user();
-
-    $pairs = DB::table('course_lecturer')->get();
-
-    $courseLecturers = $pairs->groupBy('course_id')
-        ->map(fn ($g) => $g->pluck('lecturer_id')->values());
-
-    $lecturerCourses = $pairs->groupBy('lecturer_id')
-        ->map(fn ($g) => $g->pluck('course_id')->values());
-
-    return view('portal.submission-form', [
-        'lecturers' => DB::table('lecturers')
-            ->where('is_active', true)
-            ->where('study_program', $user->study_program)
-            ->orderBy('name')
-            ->get(),
-
-        'courses' => DB::table('courses')
-            ->where('study_program', $user->study_program)
-            ->orderBy('course_name')
-            ->get(),
-
-        'courseLecturers' => $courseLecturers,
-        'lecturerCourses' => $lecturerCourses,
-    ]);
-}
-
-public function storeSubmission(Request $r)
+    public function storeSubmission(Request $r)
     {
         $user = $r->user();
 
@@ -266,7 +265,10 @@ public function storeSubmission(Request $r)
                 'required',
                 Rule::in(['approved', 'revision_required']),
             ],
-            'decision_note' => 'required|min:5',
+            // Catatan wajib hanya kalau keputusannya revisi
+            'decision_note' => $request->input('approval_status') === 'revision_required'
+                ? 'required|min:5'
+                : 'nullable',
         ]);
 
         DB::table('submissions')->where('id', $id)->update($data + [
@@ -294,10 +296,6 @@ public function storeSubmission(Request $r)
             $submission && $submission->approval_status === 'approved',
             422
         );
-
-        if ($data['kind'] === 'practitioner') {
-            abort_unless($submission->program_type === 'SUAR', 422);
-        }
 
         DB::table('submissions')->where('id', $id)->update([
             $data['kind'] . '_id' => $data['assignee_id'],
@@ -699,11 +697,17 @@ public function storeSubmission(Request $r)
                             ->withInput();
                     }
                 } else {
-                    // Kosong: cari dosen dengan email yang sama, kalau tidak ada nanti dibuat baru
+                    // Kosong: cari dosen dengan email yang sama (di kolom email atau contact),
+                    // kalau tidak ada nanti dibuat baru.
                     $email = mb_strtolower(trim($data['email']));
 
                     $lecturerId = DB::table('lecturers')
-                        ->whereRaw('LOWER(email) = ?', [$email])
+                        ->where(function ($q) use ($email) {
+                            $q->whereRaw('LOWER(email) = ?', [$email])
+                              ->orWhereRaw('LOWER(contact) = ?', [$email]);
+                        })
+                        ->orderByDesc('is_active')
+                        ->orderBy('id')
                         ->value('id');
 
                     if ($lecturerId) {
@@ -719,6 +723,7 @@ public function storeSubmission(Request $r)
                         $newLecturer = [
                             'name'          => $data['name'],
                             'email'         => $email,
+                            'contact'       => $email,
                             'study_program' => $data['study_program'],
                             'is_active'     => true,
                             'created_at'    => now(),
@@ -847,7 +852,7 @@ public function storeSubmission(Request $r)
         if ($request->boolean('has_courses') && $courseIds) {
             $cocok = DB::table('courses')
                 ->whereIn('id', $courseIds)
-                ->where('study_program', $data['study_program'] ?? '')
+                ->where('study_program', $data['study_program'] ?? $existing->study_program ?? '')
                 ->count();
 
             if ($cocok !== count($courseIds)) {
@@ -872,21 +877,10 @@ public function storeSubmission(Request $r)
         DB::table('users')->where('id', $id)->update($data + ['updated_at' => now()]);
 
         // Simpan mata kuliah yang diampu dosen
-        if ($request->boolean('has_courses') && !empty($data['lecturer_id'])) {
-            DB::transaction(function () use ($data, $courseIds) {
-                DB::table('course_lecturer')
-                    ->where('lecturer_id', $data['lecturer_id'])
-                    ->delete();
+        $lecturerIdForCourses = $data['lecturer_id'] ?? $existing->lecturer_id;
 
-                foreach (array_unique($courseIds) as $courseId) {
-                    DB::table('course_lecturer')->insert([
-                        'course_id'   => $courseId,
-                        'lecturer_id' => $data['lecturer_id'],
-                        'created_at'  => now(),
-                        'updated_at'  => now(),
-                    ]);
-                }
-            });
+        if ($effectiveRole === 'dosen' && $request->boolean('has_courses') && $lecturerIdForCourses) {
+            $this->syncLecturerCourses((int) $lecturerIdForCourses, $courseIds);
         }
 
         $this->audit(
@@ -1058,4 +1052,3 @@ public function storeSubmission(Request $r)
         ]);
     }
 }
-
