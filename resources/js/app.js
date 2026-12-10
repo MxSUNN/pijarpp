@@ -1,6 +1,8 @@
 import './bootstrap';
 import Chart, { Tooltip } from 'chart.js/auto';
 
+Chart.defaults.font.family = '"Titillium Web", ui-sans-serif, system-ui, sans-serif';
+
 /*
  * Posisi tooltip "samping": gelembung muncul di sebelah kelompok batang,
  * tidak menutupi batangnya. Di kanan kalau muat, kalau tidak di kiri.

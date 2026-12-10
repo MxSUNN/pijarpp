@@ -100,7 +100,7 @@ Route::middleware('auth')->prefix('dashboard')->name('portal.')->group(function 
         ->middleware('role:super_admin,admin_pijar_suar,admin_kerma')
         ->name('directory.save');
 
-            Route::get('/data/{type}/{id}/edit', [PortalController::class, 'editDirectory'])
+    Route::get('/data/{type}/{id}/edit', [PortalController::class, 'editDirectory'])
         ->middleware('role:super_admin,admin_pijar_suar,admin_kerma')
         ->name('directory.edit');
 
@@ -142,7 +142,7 @@ Route::middleware('auth')->prefix('dashboard')->name('portal.')->group(function 
         ->middleware('role:super_admin')
         ->name('administration.save');
 
-            Route::get('/administrasi/{type}/{id}/edit', [PortalController::class, 'editAdministration'])
+    Route::get('/administrasi/{type}/{id}/edit', [PortalController::class, 'editAdministration'])
         ->middleware('role:super_admin')
         ->name('administration.edit');
 
