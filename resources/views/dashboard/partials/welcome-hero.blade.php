@@ -121,7 +121,7 @@
     .welcome-hero__eyebrow {
         margin: 0 0 12px;
         font-size: 11px;
-        font-weight: 800;
+        font-weight: 700;
         letter-spacing: 0.18em;
         color: #FFC48A; /* oranye muda */
     }
@@ -129,9 +129,9 @@
     .welcome-hero__title {
         margin: 0 0 14px;
         font-size: clamp(30px, 3vw, 40px);
-        line-height: 1.15;
-        font-weight: 800;
-        letter-spacing: -0.01em;
+        line-height: 1.25;
+        font-weight: 700;
+        letter-spacing: 0.02em;
         color: #fff;
     }
 
@@ -189,14 +189,14 @@
 
     .welcome-hero__date {
         font-size: 22px;
-        font-weight: 800;
+        font-weight: 700;
         color: #fff;
     }
 
     .welcome-hero__count {
         font-size: 34px;
         line-height: 1.1;
-        font-weight: 800;
+        font-weight: 700;
         color: var(--color-suar);
     }
 
