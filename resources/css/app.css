@@ -1,3 +1,4 @@
+
 @import url("https://fonts.googleapis.com/css2?family=Titillium+Web:ital,wght@0,200;0,300;0,400;0,600;0,700;0,900;1,400;1,600&display=swap");
 @import "tailwindcss";
 
@@ -132,8 +133,9 @@
         font-size: 27px;
     }
 
+    /* HUB abu-abu */
     .brand span {
-        color: var(--color-suar);
+        color: #B8C0BC;
     }
 
     .nav {
@@ -156,6 +158,7 @@
         color: var(--color-ink);
         font-weight: 700;
     }
+
     /* ---------- Dropdown Sidebar ---------- */
 
     .nav-group summary {
@@ -163,11 +166,15 @@
         align-items: center;
         justify-content: space-between;
         padding: 11px 13px;
+        border: 1px solid rgba(255, 255, 255, 0.18);
         border-radius: 10px;
-        color: #d8e6dd;
+        background: rgba(255, 255, 255, 0.10);
+        color: #ffffff;
         font-size: 14px;
+        font-weight: 700;
         cursor: pointer;
         list-style: none;
+        transition: background-color 0.2s, border-color 0.2s, color 0.2s;
     }
 
     .nav-group summary::-webkit-details-marker {
@@ -183,8 +190,11 @@
         transform: rotate(180deg);
     }
 
-    .nav-group summary:hover {
-        background: rgba(255, 255, 255, 0.08);
+    .nav-group summary:hover,
+    .nav-group[open] summary {
+        background: rgba(233, 138, 53, 0.20);
+        border-color: var(--color-suar);
+        color: #ffffff;
     }
 
     .nav-sub {
@@ -198,7 +208,7 @@
     .nav-sub a {
         font-size: 13px;
     }
-    
+
     /* ---------- Topbar ---------- */
 
     .topbar {
@@ -229,11 +239,21 @@
         line-height: 1.15;
     }
 
-    .topbar-page span {
-        color: #8a9991;
+    /* Label PIJAR-HUB di atas judul halaman */
+    .topbar-page > span {
+        color: var(--color-pijar);
         font-size: 10px;
         font-weight: 700;
         letter-spacing: 0.14em;
+    }
+
+    .topbar-page .brand-pijar {
+        color: var(--color-pijar);
+    }
+
+    /* HUB abu-abu pada topbar */
+    .topbar-page .brand-hub {
+        color: #7B8580;
     }
 
     .topbar-page strong {
@@ -443,10 +463,10 @@
         color: var(--color-pijar);
         font-size: 11px;
         font-weight: 700;
-        white-space: nowrap; /* jangan terpotong jadi dua baris */
+        white-space: nowrap;
     }
 
-    /* Badge status pengajuan: titik warna + warna per status (sama dengan grafik) */
+    /* Badge status pengajuan */
     .badge--status {
         align-items: center;
         gap: 6px;
@@ -463,29 +483,39 @@
         flex-shrink: 0;
     }
 
+    /* Approved - Hijau */
     .badge--approved {
         background: #e3f5ea;
         border-color: #b9e4c9;
         color: #1f7a48;
     }
 
+    /* Revision Required - Oranye */
     .badge--revision_required {
         background: #fdf0e3;
         border-color: #f5cfa8;
         color: #b9601a;
     }
 
+    /* Rejected - Merah */
     .badge--rejected {
         background: #fbe8e6;
         border-color: #f0c2bd;
         color: #a8382d;
     }
 
-    .badge--submitted,
-    .badge--under_review {
+    /* Submitted - Abu-abu */
+    .badge--submitted {
         background: #eef2f0;
         border-color: #d5dfd9;
         color: #4d6157;
+    }
+
+    /* Under Review - Biru */
+    .badge--under_review {
+        background: #e8f1ff;
+        border-color: #bfd5f5;
+        color: #245b9b;
     }
 
     .flash {
@@ -517,7 +547,6 @@
         background-repeat: no-repeat;
     }
 
-
     .login-card {
         width: min(460px, 100%);
         background: rgba(255, 255, 255, 0.94);
@@ -533,8 +562,7 @@
         padding: 70px 6vw;
     }
 
-    /* Hero beranda: foto perpustakaan dengan gradasi hijau tipis di sisi teks (kiri),
-       memudar ke kanan agar foto tetap terlihat */
+    /* Hero beranda */
     .public-hero--gradient {
         background:
             linear-gradient(
@@ -547,7 +575,6 @@
             #123f2b;
     }
 
-    /* Bayangan gelap di belakang teks agar terbaca di atas foto (hanya di hero beranda) */
     .public-hero--gradient .eyebrow,
     .public-hero--gradient h1,
     .public-hero--gradient p:not(.hero-peek__bubble) {
@@ -562,10 +589,8 @@
     .public-hero--peek {
         position: relative;
         overflow: hidden;
-        /* ukuran & jarak maskot dari tepi kanan */
         --peek-size: clamp(210px, 26vw, 330px);
         --peek-right: 11vw;
-        /* ruang di kanan agar maskot tidak menutupi teks */
         padding-right: calc(var(--peek-right) + var(--peek-size) * 0.85);
     }
 
@@ -579,7 +604,6 @@
         -webkit-tap-highlight-color: transparent;
     }
 
-    /* Badan maskot: turun (mengintip) secara bawaan, naik saat kursor dekat */
     .hero-peek__body {
         position: absolute;
         inset: 0;
@@ -591,7 +615,6 @@
         transform: translateY(0);
     }
 
-    /* Goyang kiri-kanan pelan, berporos di bawah */
     .hero-peek__wobble {
         position: absolute;
         inset: 0;
@@ -644,13 +667,11 @@
         z-index: 1;
     }
 
-    /* "Pijar-HUB" di balon: kuning keemasan seperti pinggiran topi maskot */
     .hero-peek__brand {
         color: #e0a100;
         white-space: nowrap;
     }
 
-    /* Ekor balon */
     .hero-peek__bubble::after {
         content: "";
         position: absolute;
@@ -682,7 +703,7 @@
         .hero-peek__bubble { transition: opacity 0.2s ease; }
     }
 
-    /* Tombol "Masuk" / "Buka Portal" di hero beranda: kuning, teks gelap */
+    /* Tombol hero */
     .hero-cta {
         background: #f5c518;
         color: #3a2a00;
@@ -693,7 +714,6 @@
         background: #e0b000;
     }
 
-    /* Judul beranda: oranye muda, tebal */
     .public-hero__title {
         color: #FFC48A;
         font-weight: 700;
@@ -774,7 +794,7 @@
         gap: 10px;
     }
 
-    .topbar-page span,
+    .topbar-page > span,
     .topbar-profile {
         display: none;
     }
@@ -868,12 +888,13 @@
 .stats .stat-card {
     animation: fade-up 0.5s var(--ease-out) backwards;
 }
+
 .stats .stat-card:nth-child(1) { animation-delay: 0.10s; }
 .stats .stat-card:nth-child(2) { animation-delay: 0.18s; }
 .stats .stat-card:nth-child(3) { animation-delay: 0.26s; }
 .stats .stat-card:nth-child(4) { animation-delay: 0.34s; }
 
-/* ---------- Kartu interaktif: miring + cahaya mengikuti kursor ---------- */
+/* ---------- Kartu interaktif ---------- */
 
 .card,
 .stat-card {
@@ -887,7 +908,7 @@
 .card:hover,
 .stat-card:hover {
     --lift: -6px;
-    transition: transform 0.12s linear; /* ikut kursor tanpa delay */
+    transition: transform 0.12s linear;
 }
 
 /* Cahaya oranye mengikuti kursor */
@@ -907,7 +928,7 @@
     );
 }
 
-/* Bayangan "timbul" (pakai opacity supaya ringan) */
+/* Bayangan timbul */
 .card::after,
 .stat-card::after {
     content: "";
@@ -928,10 +949,11 @@
     opacity: 1;
 }
 
-/* Tombol: ganti warna, bukan filter */
+/* Tombol */
 .btn {
     transition: transform 0.15s var(--ease-out), background-color 0.15s;
 }
+
 .primary:hover   { background: var(--color-pijar-dark); }
 .orange:hover    { background: var(--color-suar-dark); }
 .secondary:hover { background: #dfeae4; }
@@ -945,7 +967,6 @@
     navigation: auto;
 }
 
-/* Sidebar dan topbar tetap diam, hanya isi halaman yang bergerak */
 .sidebar { view-transition-name: sidebar; }
 .topbar  { view-transition-name: topbar; }
 .content { view-transition-name: page; }
@@ -979,7 +1000,7 @@
     }
 }
 
-/* ---------- Panel: cahaya saja, tidak miring (supaya tabel tetap nyaman dibaca) ---------- */
+/* ---------- Panel ---------- */
 
 .panel {
     position: relative;
@@ -1074,7 +1095,7 @@ textarea:focus {
 .sidebar-mascot {
     width: 170px;
     height: auto;
-    margin: auto 0 -26px 0px;   /* dasar sidebar, rapat ke kiri dan bawah */
+    margin: auto 0 -26px 0px;
     padding-top: 24px;
     align-self: flex-start;
     flex-shrink: 0;
@@ -1125,6 +1146,7 @@ textarea:focus {
         transition-duration: 0.01ms !important;
     }
 }
+
 /* ---------- Chart ---------- */
 
 .chart-panel {
@@ -1146,4 +1168,12 @@ textarea:focus {
 .chart-box {
     position: relative;
     height: 280px;
+}
+/* PIJAR-HUB Branding */
+.brand span {
+    color: #E98A35 !important;
+}
+
+.topbar-page .brand-hub {
+    color: #E98A35 !important;
 }

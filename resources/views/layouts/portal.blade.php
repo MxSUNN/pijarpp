@@ -1,3 +1,4 @@
+
 <!doctype html>
 <html lang="id">
 
@@ -13,6 +14,10 @@
     ])
 
     <style>
+        /* ==================================================
+           LAYOUT DASAR
+        ================================================== */
+
         html,
         body {
             height: 100%;
@@ -33,17 +38,17 @@
             overflow-y: auto;
             display: flex;
             flex-direction: column;
+            background: #133F2C;
         }
 
         .sidebar > .nav {
             flex-shrink: 0;
         }
 
-        /* Maskot di pojok kiri bawah sidebar */
         .sidebar-mascot {
             width: 170px;
             height: auto;
-            margin: auto 0 -26px 0px;
+            margin: auto 0 -26px 0;
             padding-top: 24px;
             align-self: flex-start;
             flex-shrink: 0;
@@ -55,6 +60,142 @@
             flex: 1;
             min-width: 0;
             overflow-x: auto;
+        }
+
+        /* ==================================================
+           BRANDING PIJAR-HUB
+        ================================================== */
+
+        .sidebar .brand {
+            color: #FFFFFF;
+        }
+
+        .sidebar .brand span {
+            color: #E98A35 !important;
+        }
+
+        .topbar-page .brand-pijar {
+            color: #194D35;
+        }
+
+        .topbar-page .brand-hub {
+            color: #E98A35 !important;
+        }
+
+        /* ==================================================
+           SEMUA MENU SIDEBAR
+           HIJAU GELAP DENGAN TEKS PUTIH
+        ================================================== */
+
+        .nav > a,
+        .nav > .nav-group > summary {
+            background: #133F2C !important;
+            border: 1px solid transparent !important;
+            color: #FFFFFF !important;
+            font-weight: 600;
+            border-radius: 10px;
+            transition:
+                background-color 0.2s ease,
+                color 0.2s ease,
+                border-color 0.2s ease;
+        }
+
+        /* Hover menu utama */
+        .nav > a:hover,
+        .nav > .nav-group > summary:hover {
+            background: #133F2C !important;
+            border-color: transparent !important;
+            color: #FFFFFF !important;
+        }
+
+        /* Menu utama aktif */
+        .nav > a.active {
+            background: #133F2C !important;
+            border-color: transparent !important;
+            color: #FFFFFF !important;
+            font-weight: 700;
+        }
+
+        /* Dropdown terbuka */
+        .nav > .nav-group[open] > summary {
+            background: #133F2C !important;
+            border-color: transparent !important;
+            color: #FFFFFF !important;
+            font-weight: 700;
+        }
+
+        /* ==================================================
+           SUBMENU
+           HIJAU GELAP + BORDER ORANYE
+        ================================================== */
+
+        .nav-sub {
+            display: grid;
+            gap: 5px;
+            margin: 6px 0 8px 14px;
+            padding-left: 10px;
+            border-left: 2px solid rgba(233, 138, 53, 0.45);
+        }
+
+        .nav-sub a {
+            display: block;
+            padding: 10px 12px;
+            margin-bottom: 2px;
+            background: #133F2C !important;
+            border: 1px solid #E98A35 !important;
+            border-radius: 9px;
+            color: #FFFFFF !important;
+            font-size: 13px;
+            font-weight: 700;
+            text-decoration: none;
+            transition:
+                background-color 0.2s ease,
+                border-color 0.2s ease;
+        }
+
+        /* Hover submenu */
+        .nav-sub a:hover {
+            background: #133F2C !important;
+            border-color: #FFC16B !important;
+            color: #FFFFFF !important;
+        }
+
+        /* Submenu aktif */
+        .nav-sub a.active {
+            background: #133F2C !important;
+            border: 2px solid #E98A35 !important;
+            color: #FFFFFF !important;
+            font-weight: 700;
+        }
+
+        /* ==================================================
+           TOPBAR
+        ================================================== */
+
+        .topbar {
+            background: #FFFFFF;
+        }
+
+        /* ==================================================
+           RESPONSIVE
+        ================================================== */
+
+        @media (max-width: 900px) {
+            .shell {
+                display: block;
+            }
+
+            .sidebar {
+                position: fixed;
+                z-index: 20;
+                width: 270px;
+                transform: translateX(-100%);
+                transition: transform 0.2s ease;
+            }
+
+            .sidebar.open {
+                transform: none;
+            }
         }
     </style>
 </head>
@@ -85,23 +226,44 @@
                 $urlRecap = route('portal.administration', 'recap');
 
                 // Hak akses per grup
-                $canLihatDosenPraktisi = in_array($role, ['super_admin', 'admin_pijar_suar']);
-                $canLihatMitra = in_array($role, ['super_admin', 'admin_kerma']);
+                $canLihatDosenPraktisi = in_array($role, [
+                    'super_admin',
+                    'admin_pijar_suar'
+                ]);
+
+                $canLihatMitra = in_array($role, [
+                    'super_admin',
+                    'admin_kerma'
+                ]);
+
                 $canKelolaUser = $role === 'super_admin';
                 $canLihatRekap = $role === 'super_admin';
                 $canLihatMateri = $role !== 'admin_kerma';
-                $canLihatAkun = $canLihatDosenPraktisi || $canLihatMitra || $canKelolaUser;
 
-                // Dropdown otomatis terbuka kalau sedang di salah satu halaman di dalamnya
-                $monitoringOpen = request()->routeIs('portal.submissions', 'portal.submissions.show', 'portal.materials*')
-                    || $urlNow === $urlRecap;
+                $canLihatAkun =
+                    $canLihatDosenPraktisi ||
+                    $canLihatMitra ||
+                    $canKelolaUser;
 
-                $akunOpen = in_array($urlNow, [$urlLecturers, $urlPractitioners, $urlPartners, $urlUsers], true);
+                // Dropdown otomatis terbuka
+                $monitoringOpen =
+                    request()->routeIs(
+                        'portal.submissions',
+                        'portal.submissions.show',
+                        'portal.materials*'
+                    ) || $urlNow === $urlRecap;
+
+                $akunOpen = in_array($urlNow, [
+                    $urlLecturers,
+                    $urlPractitioners,
+                    $urlPartners,
+                    $urlUsers
+                ], true);
             @endphp
 
             <nav class="nav">
 
-                {{-- 1. Dashboard --}}
+                {{-- DASHBOARD --}}
                 <a
                     class="{{ request()->routeIs('portal.dashboard*') ? 'active' : '' }}"
                     href="{{ route('portal.dashboard') }}"
@@ -109,9 +271,12 @@
                     Dashboard
                 </a>
 
-                {{-- 2. Monitoring Pengajuan (dropdown) --}}
+                {{-- MONITORING PENGAJUAN --}}
                 <details class="nav-group" @if($monitoringOpen) open @endif>
-                    <summary>Monitoring Pengajuan</summary>
+
+                    <summary>
+                        Monitoring Pengajuan
+                    </summary>
 
                     <div class="nav-sub">
 
@@ -122,7 +287,6 @@
                             Daftar Pengajuan
                         </a>
 
-                        {{-- Pelaporan Bahan Mengajar (khusus Kerma tidak ada) --}}
                         @if($canLihatMateri)
                             <a
                                 class="{{ request()->routeIs('portal.materials*') ? 'active' : '' }}"
@@ -132,7 +296,6 @@
                             </a>
                         @endif
 
-                        {{-- Rekapitulasi (khusus Super Admin) --}}
                         @if($canLihatRekap)
                             <a
                                 class="{{ $urlNow === $urlRecap ? 'active' : '' }}"
@@ -143,16 +306,20 @@
                         @endif
 
                     </div>
+
                 </details>
 
-                {{-- 3. Akun & User (dropdown) --}}
+                {{-- AKUN & USER --}}
                 @if($canLihatAkun)
+
                     <details class="nav-group" @if($akunOpen) open @endif>
-                        <summary>Akun &amp; User</summary>
+
+                        <summary>
+                            Akun &amp; User
+                        </summary>
 
                         <div class="nav-sub">
 
-                            {{-- Khusus Super Admin --}}
                             @if($canKelolaUser)
                                 <a
                                     class="{{ $urlNow === $urlUsers ? 'active' : '' }}"
@@ -162,8 +329,8 @@
                                 </a>
                             @endif
 
-                            {{-- Super Admin dan Admin PIJAR-SUAR --}}
                             @if($canLihatDosenPraktisi)
+
                                 <a
                                     class="{{ $urlNow === $urlLecturers ? 'active' : '' }}"
                                     href="{{ $urlLecturers }}"
@@ -177,9 +344,9 @@
                                 >
                                     Data Praktisi
                                 </a>
+
                             @endif
 
-                            {{-- Super Admin dan Admin KERMA --}}
                             @if($canLihatMitra)
                                 <a
                                     class="{{ $urlNow === $urlPartners ? 'active' : '' }}"
@@ -190,10 +357,12 @@
                             @endif
 
                         </div>
+
                     </details>
+
                 @endif
 
-                {{-- Jadwal Perkuliahan --}}
+                {{-- JADWAL PERKULIAHAN --}}
                 <a
                     class="{{ request()->routeIs('portal.schedules') ? 'active' : '' }}"
                     href="{{ route('portal.schedules') }}"
@@ -201,7 +370,7 @@
                     Jadwal Perkuliahan
                 </a>
 
-                {{-- Buat Pengajuan (khusus Kaprodi) --}}
+                {{-- BUAT PENGAJUAN --}}
                 @if($role === 'kaprodi')
                     <a
                         class="{{ request()->routeIs('portal.submissions.create') ? 'active' : '' }}"
@@ -211,7 +380,7 @@
                     </a>
                 @endif
 
-                {{-- Panduan --}}
+                {{-- PANDUAN --}}
                 <a
                     class="{{ request()->routeIs('portal.documents*') ? 'active' : '' }}"
                     href="{{ route('portal.documents') }}"
@@ -219,8 +388,9 @@
                     Panduan
                 </a>
 
-                {{-- Khusus Super Admin --}}
+                {{-- SUPER ADMIN --}}
                 @if($role === 'super_admin')
+
                     <a
                         class="{{ request()->routeIs('portal.import*') ? 'active' : '' }}"
                         href="{{ route('portal.import') }}"
@@ -234,6 +404,7 @@
                     >
                         Audit Log
                     </a>
+
                 @endif
 
             </nav>
@@ -255,30 +426,55 @@
             <header class="topbar">
 
                 <div class="topbar-left">
-                    <button class="topbar-menu mobile" data-menu aria-label="Buka menu">
+
+                    <button
+                        class="topbar-menu mobile"
+                        data-menu
+                        aria-label="Buka menu"
+                    >
                         <span aria-hidden="true">☰</span>
                     </button>
 
                     <div class="topbar-page">
-                        <span>PIJAR-HUB</span>
-                        <strong>@yield('title', 'Dashboard')</strong>
+
+                        <span>
+                            <span class="brand-pijar">PIJAR</span><span class="brand-hub">-HUB</span>
+                        </span>
+
+                        <strong>
+                            @yield('title', 'Dashboard')
+                        </strong>
+
                     </div>
+
                 </div>
 
                 <div class="topbar-user">
+
                     <div class="topbar-avatar" aria-hidden="true">
                         {{ strtoupper(substr(auth()->user()->name, 0, 1)) }}
                     </div>
 
                     <div class="topbar-profile">
                         <strong>{{ auth()->user()->name }}</strong>
-                        <small>{{ ucwords(str_replace('_', ' ', auth()->user()->role)) }}</small>
+
+                        <small>
+                            {{ ucwords(str_replace('_', ' ', auth()->user()->role)) }}
+                        </small>
                     </div>
 
+                    {{-- LOGOUT --}}
                     <form method="post" action="{{ route('logout') }}">
                         @csrf
-                        <button class="topbar-logout" type="submit">Logout</button>
+
+                        <button
+                            class="topbar-logout"
+                            type="submit"
+                        >
+                            Logout
+                        </button>
                     </form>
+
                 </div>
 
             </header>
@@ -286,17 +482,21 @@
             {{-- PAGE CONTENT --}}
             <div class="content">
 
+                {{-- SUCCESS MESSAGE --}}
                 @if(session('success'))
                     <div class="flash">
-                        {{session('success')}}
+                        {{ session('success') }}
                     </div>
                 @endif
 
-                {{-- Pesan Error Validasi --}}
+                {{-- VALIDATION ERRORS --}}
                 @if($errors->any())
-                    <div class="flash" style="background:#fdecea;color:#b42318">
+                    <div
+                        class="flash"
+                        style="background:#fdecea;color:#b42318"
+                    >
                         @foreach($errors->all() as $e)
-                            <div>{{$e}}</div>
+                            <div>{{ $e }}</div>
                         @endforeach
                     </div>
                 @endif

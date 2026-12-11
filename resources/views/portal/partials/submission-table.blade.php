@@ -3,35 +3,77 @@
         <thead>
             <tr>
                 <th>Pengajuan</th>
-                <th>Program studi</th>
+                <th>Program Studi</th>
                 <th>Approval</th>
                 <th>Praktisi</th>
                 <th>Mitra</th>
                 <th></th>
             </tr>
         </thead>
+
         <tbody>
             @forelse($items as $x)
                 <tr>
+                    {{-- Informasi pengajuan --}}
                     <td>
                         <strong>{{ $x->course_name }}</strong>
                         <br>
-                        <small class="muted">{{ $x->code }} · {{ $x->program_type }}</small>
+                        <small class="muted">
+                            {{ $x->code }} · {{ $x->program_type }}
+                        </small>
                     </td>
-                    <td>{{ $x->study_program }}</td>
+
+                    {{-- Program studi --}}
                     <td>
-                        {{-- Warna badge mengikuti status (oranye = perlu revisi, sama seperti di grafik) --}}
-                        <span class="badge badge--status badge--{{ $x->approval_status }}">{{ str_replace('_', ' ', $x->approval_status) }}</span>
+                        {{ $x->study_program }}
                     </td>
-                    <td>{{ $x->practitioner_status }}</td>
-                    <td>{{ $x->partner_status }}</td>
+
+                    {{-- Status approval --}}
                     <td>
-                        <a class="btn secondary" href="{{ route('portal.submissions.show', $x->id) }}">Detail</a>
+                        @php
+                            $statusLabels = [
+                                'submitted' => 'Pending',
+                                'under_review' => 'Under Review',
+                                'revision_required' => 'Need Revision',
+                                'approved' => 'Approved',
+                                'rejected' => 'Rejected',
+                            ];
+
+                            $statusLabel = $statusLabels[$x->approval_status]
+                                ?? str_replace('_', ' ', $x->approval_status);
+                        @endphp
+
+                        <span class="badge badge--status badge--{{ $x->approval_status }}">
+                            {{ $statusLabel }}
+                        </span>
+                    </td>
+
+                    {{-- Status praktisi --}}
+                    <td>
+                        {{ $x->practitioner_status }}
+                    </td>
+
+                    {{-- Status mitra --}}
+                    <td>
+                        {{ $x->partner_status }}
+                    </td>
+
+                    {{-- Tombol detail --}}
+                    <td>
+                        <a
+                            class="btn secondary"
+                            href="{{ route('portal.submissions.show', $x->id) }}"
+                        >
+                            Detail
+                        </a>
                     </td>
                 </tr>
+
             @empty
                 <tr>
-                    <td colspan="6" class="muted">Belum ada data.</td>
+                    <td colspan="6" class="muted">
+                        Belum ada data.
+                    </td>
                 </tr>
             @endforelse
         </tbody>
