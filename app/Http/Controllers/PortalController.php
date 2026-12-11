@@ -69,7 +69,6 @@ class PortalController extends Controller
 
     public function submissions(Request $request)
     {
-        // Query dasar dengan pembatasan berdasarkan role
         $baseQuery = $this->scopedByRole(
             DB::table('submissions'),
             $request
@@ -249,11 +248,15 @@ class PortalController extends Controller
             'item' => $item,
             'assignedPractitioner' => $assignedPractitioner,
             'assignedPartner' => $assignedPartner,
+
             'practitioners' => DB::table('practitioners')
                 ->where('is_active', true)
+                ->orderBy('name')
                 ->get(),
+
             'partners' => DB::table('partners')
                 ->where('is_active', true)
+                ->orderBy('name')
                 ->get(),
         ]);
     }
@@ -265,14 +268,22 @@ class PortalController extends Controller
                 'required',
                 Rule::in(['approved', 'revision_required']),
             ],
-            'decision_note' => 'nullable',
+
+            // Catatan wajib jika revisi, opsional jika disetujui
+            'decision_note' => [
+                'required_if:approval_status,revision_required',
+                'nullable',
+                'string',
+            ],
         ]);
 
-        DB::table('submissions')->where('id', $id)->update($data + [
-            'decided_by' => $request->user()->id,
-            'decided_at' => now(),
-            'updated_at' => now(),
-        ]);
+        DB::table('submissions')
+            ->where('id', $id)
+            ->update($data + [
+                'decided_by' => $request->user()->id,
+                'decided_at' => now(),
+                'updated_at' => now(),
+            ]);
 
         return back()->with('success', 'Keputusan tersimpan.');
     }
@@ -284,21 +295,49 @@ class PortalController extends Controller
                 'required',
                 Rule::in(['practitioner', 'partner']),
             ],
-            'assignee_id' => 'required|integer',
+
+            'assignee_id' => [
+                'required',
+                'integer',
+            ],
         ]);
 
         $submission = DB::table('submissions')->find($id);
 
+        // Superadmin boleh menugaskan praktisi sebelum pengajuan Approved
+        $canAssignBeforeApproval =
+            $request->user()->role === 'super_admin'
+            && $data['kind'] === 'practitioner';
+
+        // Role lainnya tetap harus menunggu pengajuan Approved.
+        // Penugasan mitra juga tetap harus menunggu Approved.
         abort_unless(
-            $submission && $submission->approval_status === 'approved',
+            $submission && (
+                $submission->approval_status === 'approved'
+                || $canAssignBeforeApproval
+            ),
             422
         );
 
-        DB::table('submissions')->where('id', $id)->update([
-            $data['kind'] . '_id' => $data['assignee_id'],
-            $data['kind'] . '_status' => 'assigned',
-            'updated_at' => now(),
-        ]);
+        // Memastikan data praktisi atau mitra tersedia dan aktif
+        $table = $data['kind'] === 'practitioner'
+            ? 'practitioners'
+            : 'partners';
+
+        $assigneeExists = DB::table($table)
+            ->where('id', $data['assignee_id'])
+            ->where('is_active', true)
+            ->exists();
+
+        abort_unless($assigneeExists, 422, 'Praktisi atau mitra tidak ditemukan atau tidak aktif.');
+
+        DB::table('submissions')
+            ->where('id', $id)
+            ->update([
+                $data['kind'] . '_id' => $data['assignee_id'],
+                $data['kind'] . '_status' => 'assigned',
+                'updated_at' => now(),
+            ]);
 
         return back()->with('success', 'Penugasan tersimpan.');
     }
@@ -335,17 +374,25 @@ class PortalController extends Controller
             // Pilihan program studi (dropdown)
             $viewData['studyPrograms'] = $this->studyPrograms();
 
-            // Filter mata kuliah: ID mata kuliah, atau "none" untuk dosen tanpa mata kuliah.
-            // Nilai yang tidak dikenal diabaikan.
+            // Filter mata kuliah
             $courseFilter = $request->query('course');
+
             $courseFilter = is_string($courseFilter)
-                && ($courseFilter === 'none' || $viewData['courses']->contains(fn ($c) => (string) $c->id === $courseFilter))
+                && (
+                    $courseFilter === 'none'
+                    || $viewData['courses']->contains(
+                        fn ($c) => (string) $c->id === $courseFilter
+                    )
+                )
                     ? $courseFilter
                     : null;
 
             if ($courseFilter !== null) {
                 $lecturerIds = DB::table('course_lecturer')
-                    ->when($courseFilter !== 'none', fn ($q) => $q->where('course_id', $courseFilter))
+                    ->when(
+                        $courseFilter !== 'none',
+                        fn ($q) => $q->where('course_id', $courseFilter)
+                    )
                     ->pluck('lecturer_id');
 
                 $viewData['items'] = $courseFilter === 'none'
@@ -366,9 +413,11 @@ class PortalController extends Controller
         $rules = [
             'name' => 'required|max:150',
             'institution' => 'nullable|max:150',
+
             'study_program' => $type === 'lecturers'
                 ? ['required', 'max:100', Rule::in($this->studyPrograms())]
                 : 'nullable|max:100',
+
             'position' => 'nullable|max:100',
             'competencies' => 'nullable',
             'qualification' => 'nullable',
@@ -398,7 +447,9 @@ class PortalController extends Controller
 
             if ($cocok !== count($courseIds)) {
                 return back()
-                    ->withErrors(['course_ids' => 'Mata kuliah harus sesuai dengan program studi dosen.'])
+                    ->withErrors([
+                        'course_ids' => 'Mata kuliah harus sesuai dengan program studi dosen.',
+                    ])
                     ->withInput();
             }
         }
@@ -406,9 +457,11 @@ class PortalController extends Controller
         $data = collect($validated)->only($allowedFields);
 
         // Tambah baru: buang field kosong.
-        // Edit: field kosong tetap disimpan, supaya isi lama bisa dikosongkan.
+        // Edit: field kosong tetap disimpan.
         if (!$id) {
-            $data = $data->filter(fn ($value) => $value !== null && $value !== '');
+            $data = $data->filter(
+                fn ($value) => $value !== null && $value !== ''
+            );
         }
 
         $data = $data->all();
@@ -429,16 +482,23 @@ class PortalController extends Controller
 
                 if (!$account) {
                     return back()
-                        ->withErrors(['account_password' => 'Dosen ini belum punya akun login yang terhubung.'])
+                        ->withErrors([
+                            'account_password' => 'Dosen ini belum punya akun login yang terhubung.',
+                        ])
                         ->withInput();
                 }
 
                 DB::table('users')->where('id', $account->id)->update([
-                    'password'   => Hash::make($newPassword),
+                    'password' => Hash::make($newPassword),
                     'updated_at' => now(),
                 ]);
 
-                $this->audit($request, 'update', 'users', "Password akun dosen #{$account->id} diganti");
+                $this->audit(
+                    $request,
+                    'update',
+                    'users',
+                    "Password akun dosen #{$account->id} diganti"
+                );
             }
 
             DB::table($type)->where('id', $id)->update($data);
@@ -449,7 +509,9 @@ class PortalController extends Controller
 
             $this->audit($request, 'update', $type, "Data #{$id} diperbarui");
         } else {
-            $newId = DB::table($type)->insertGetId($data + ['created_at' => now()]);
+            $newId = DB::table($type)->insertGetId(
+                $data + ['created_at' => now()]
+            );
 
             if ($type === 'lecturers' && $courseIds) {
                 $this->syncLecturerCourses($newId, $courseIds);
@@ -471,13 +533,16 @@ class PortalController extends Controller
 
         // Akun login yang terhubung (khusus dosen)
         $account = $type === 'lecturers'
-            ? DB::table('users')->where('lecturer_id', $id)->where('role', 'dosen')->first()
+            ? DB::table('users')
+                ->where('lecturer_id', $id)
+                ->where('role', 'dosen')
+                ->first()
             : null;
 
         $viewData = [
-            'type'    => $type,
-            'item'    => $item,
-            'fields'  => self::DIRECTORY_FIELDS[$type],
+            'type' => $type,
+            'item' => $item,
+            'fields' => self::DIRECTORY_FIELDS[$type],
             'account' => $account,
         ];
 
@@ -492,7 +557,6 @@ class PortalController extends Controller
                 ->pluck('course_id')
                 ->all();
 
-            // Pilihan program studi (dropdown)
             $viewData['studyPrograms'] = $this->studyPrograms();
         }
 
@@ -507,7 +571,7 @@ class PortalController extends Controller
         abort_unless($item, 404);
 
         DB::table($type)->where('id', $id)->update([
-            'is_active'  => !$item->is_active,
+            'is_active' => !$item->is_active,
             'updated_at' => now(),
         ]);
 
@@ -532,7 +596,7 @@ class PortalController extends Controller
         $lecturer = DB::table('lecturers')->where('id', $id)->first();
         abort_unless($lecturer, 404);
 
-        // Pengajuan wajib punya dosen, jadi dosen yang sudah dipakai tidak bisa dihapus
+        // Dosen yang sudah dipakai pengajuan tidak bisa dihapus
         if (DB::table('submissions')->where('lecturer_id', $id)->exists()) {
             return back()->withErrors([
                 'delete' => "Dosen {$lecturer->name} tidak bisa dihapus karena memiliki data pengajuan. Gunakan Nonaktifkan.",
@@ -540,12 +604,14 @@ class PortalController extends Controller
         }
 
         $unlinked = DB::transaction(function () use ($request, $lecturer, $id) {
-            // Kedua tabel ini tidak punya foreign key ke lecturers, jadi dibersihkan manual
             DB::table('course_lecturer')->where('lecturer_id', $id)->delete();
-            $unlinked = DB::table('users')->where('lecturer_id', $id)->update([
-                'lecturer_id' => null,
-                'updated_at'  => now(),
-            ]);
+
+            $unlinked = DB::table('users')
+                ->where('lecturer_id', $id)
+                ->update([
+                    'lecturer_id' => null,
+                    'updated_at' => now(),
+                ]);
 
             DB::table('lecturers')->where('id', $id)->delete();
 
@@ -553,7 +619,8 @@ class PortalController extends Controller
                 $request,
                 'delete',
                 'lecturers',
-                "Dosen #{$id} dihapus: {$lecturer->name} (" . ($lecturer->contact ?? '-') . ", {$lecturer->study_program})"
+                "Dosen #{$id} dihapus: {$lecturer->name} (" .
+                ($lecturer->contact ?? '-') . ", {$lecturer->study_program})"
             );
 
             return $unlinked;
@@ -561,8 +628,8 @@ class PortalController extends Controller
 
         return back()->with(
             'success',
-            "Dosen {$lecturer->name} dihapus."
-                . ($unlinked ? ' Akun loginnya masih ada di Pengguna & Role.' : '')
+            "Dosen {$lecturer->name} dihapus." .
+            ($unlinked ? ' Akun loginnya masih ada di Pengguna & Role.' : '')
         );
     }
 
@@ -589,7 +656,12 @@ class PortalController extends Controller
         $this->scopedByRole($query, $request);
 
         $items = $query
-            ->leftJoin('teaching_materials', 'submissions.id', '=', 'teaching_materials.submission_id')
+            ->leftJoin(
+                'teaching_materials',
+                'submissions.id',
+                '=',
+                'teaching_materials.submission_id'
+            )
             ->select(
                 'submissions.*',
                 'teaching_materials.status as material_status',
@@ -687,29 +759,48 @@ class PortalController extends Controller
     {
         abort_unless(in_array($type, self::ADMIN_TYPES, true), 404);
 
-        // Filter role di tabel pengguna; nilai yang tidak dikenal diabaikan
+        // Filter role di tabel pengguna
         $roleFilter = $request->query('role');
-        $roleFilter = in_array($roleFilter, self::ROLES, true) ? $roleFilter : null;
+        $roleFilter = in_array($roleFilter, self::ROLES, true)
+            ? $roleFilter
+            : null;
 
         $items = match ($type) {
             'users' => DB::table('users')
-                ->when($roleFilter, fn ($q) => $q->where('role', $roleFilter))
-                ->orderByRaw("CASE WHEN role = 'super_admin' THEN 0 ELSE 1 END") // super admin selalu paling atas
+                ->when(
+                    $roleFilter,
+                    fn ($q) => $q->where('role', $roleFilter)
+                )
+                ->orderByRaw(
+                    "CASE WHEN role = 'super_admin' THEN 0 ELSE 1 END"
+                )
                 ->orderBy('name')
                 ->get(),
-            'master' => DB::table('master_data')->orderBy('category')->get(),
-            'audit' => DB::table('audit_logs')->latest()->limit(100)->get(),
+
+            'master' => DB::table('master_data')
+                ->orderBy('category')
+                ->get(),
+
+            'audit' => DB::table('audit_logs')
+                ->latest()
+                ->limit(100)
+                ->get(),
+
             default => DB::table('submissions')
-                ->selectRaw("study_program, count(*) total, sum(approval_status = 'approved') approved")
+                ->selectRaw(
+                    "study_program, count(*) total, sum(approval_status = 'approved') approved"
+                )
                 ->groupBy('study_program')
                 ->get(),
         };
 
         return view('portal.administration', [
-            'type'          => $type,
-            'items'         => $items,
-            'studyPrograms' => $type === 'users' ? $this->studyPrograms() : [],
-            'roleFilter'    => $roleFilter,
+            'type' => $type,
+            'items' => $items,
+            'studyPrograms' => $type === 'users'
+                ? $this->studyPrograms()
+                : [],
+            'roleFilter' => $roleFilter,
         ]);
     }
 
@@ -736,52 +827,66 @@ class PortalController extends Controller
 
                 if (empty($data['study_program'])) {
                     return back()
-                        ->withErrors(['study_program' => 'Program studi wajib diisi untuk akun Kaprodi.'])
+                        ->withErrors([
+                            'study_program' => 'Program studi wajib diisi untuk akun Kaprodi.',
+                        ])
                         ->withInput();
                 }
             }
 
-            // Akun dosen harus terhubung ke tabel dosen supaya muncul di Data Dosen
+            // Akun dosen harus terhubung ke tabel dosen
             $newLecturer = null;
 
             if ($data['role'] === 'dosen') {
                 if (empty($data['study_program'])) {
                     return back()
-                        ->withErrors(['study_program' => 'Program studi wajib diisi untuk akun dosen.'])
+                        ->withErrors([
+                            'study_program' => 'Program studi wajib diisi untuk akun dosen.',
+                        ])
                         ->withInput();
                 }
 
                 if (!empty($data['lecturer_id'])) {
-                    // ID dosen diisi manual: harus ada dan belum dipakai akun lain
-                    if (!DB::table('lecturers')->where('id', $data['lecturer_id'])->exists()) {
+                    if (!DB::table('lecturers')
+                        ->where('id', $data['lecturer_id'])
+                        ->exists()) {
                         return back()
-                            ->withErrors(['lecturer_id' => 'ID dosen tidak ditemukan di Data Dosen.'])
+                            ->withErrors([
+                                'lecturer_id' => 'ID dosen tidak ditemukan di Data Dosen.',
+                            ])
                             ->withInput();
                     }
 
-                    if (DB::table('users')->where('lecturer_id', $data['lecturer_id'])->exists()) {
+                    if (DB::table('users')
+                        ->where('lecturer_id', $data['lecturer_id'])
+                        ->exists()) {
                         return back()
-                            ->withErrors(['lecturer_id' => 'ID dosen ini sudah dipakai akun lain.'])
+                            ->withErrors([
+                                'lecturer_id' => 'ID dosen ini sudah dipakai akun lain.',
+                            ])
                             ->withInput();
                     }
                 } else {
-                    // Kosong: cari dosen dengan email yang sama (di kolom email atau contact),
-                    // kalau tidak ada nanti dibuat baru.
+                    // Cari dosen dengan email yang sama
                     $email = mb_strtolower(trim($data['email']));
 
                     $lecturerId = DB::table('lecturers')
                         ->where(function ($q) use ($email) {
                             $q->whereRaw('LOWER(email) = ?', [$email])
-                              ->orWhereRaw('LOWER(contact) = ?', [$email]);
+                                ->orWhereRaw('LOWER(contact) = ?', [$email]);
                         })
                         ->orderByDesc('is_active')
                         ->orderBy('id')
                         ->value('id');
 
                     if ($lecturerId) {
-                        if (DB::table('users')->where('lecturer_id', $lecturerId)->exists()) {
+                        if (DB::table('users')
+                            ->where('lecturer_id', $lecturerId)
+                            ->exists()) {
                             return back()
-                                ->withErrors(['email' => 'Dosen dengan email ini sudah punya akun.'])
+                                ->withErrors([
+                                    'email' => 'Dosen dengan email ini sudah punya akun.',
+                                ])
                                 ->withInput();
                         }
 
@@ -789,14 +894,15 @@ class PortalController extends Controller
                         $note = 'Akun dihubungkan ke data dosen yang sudah ada.';
                     } else {
                         $newLecturer = [
-                            'name'          => $data['name'],
-                            'email'         => $email,
-                            'contact'       => $email,
+                            'name' => $data['name'],
+                            'email' => $email,
+                            'contact' => $email,
                             'study_program' => $data['study_program'],
-                            'is_active'     => true,
-                            'created_at'    => now(),
-                            'updated_at'    => now(),
+                            'is_active' => true,
+                            'created_at' => now(),
+                            'updated_at' => now(),
                         ];
+
                         $note = 'Data dosen juga dibuat otomatis di Data Dosen.';
                     }
                 }
@@ -807,7 +913,8 @@ class PortalController extends Controller
 
             DB::transaction(function () use (&$data, $newLecturer) {
                 if ($newLecturer) {
-                    $data['lecturer_id'] = DB::table('lecturers')->insertGetId($newLecturer);
+                    $data['lecturer_id'] = DB::table('lecturers')
+                        ->insertGetId($newLecturer);
                 }
 
                 DB::table('users')->insert($data + [
@@ -840,7 +947,10 @@ class PortalController extends Controller
             'updated_at' => now(),
         ]);
 
-        return back()->with('success', trim('Data administrasi disimpan. ' . $note));
+        return back()->with(
+            'success',
+            trim('Data administrasi disimpan. ' . $note)
+        );
     }
 
     public function editAdministration(string $type, int $id)
@@ -854,7 +964,6 @@ class PortalController extends Controller
         $selectedCourseIds = [];
 
         if ($user->role === 'dosen' && $user->lecturer_id) {
-            // Semua mata kuliah; pemilih di halaman menyaringnya sesuai program studi
             $courses = DB::table('courses')
                 ->orderBy('study_program')
                 ->orderBy('course_name')
@@ -867,11 +976,11 @@ class PortalController extends Controller
         }
 
         return view('portal.user-edit', [
-            'user'              => $user,
-            'roles'             => self::ROLES,
-            'courses'           => $courses,
+            'user' => $user,
+            'roles' => self::ROLES,
+            'courses' => $courses,
             'selectedCourseIds' => $selectedCourseIds,
-            'studyPrograms'     => $this->studyPrograms(),
+            'studyPrograms' => $this->studyPrograms(),
         ]);
     }
 
@@ -883,20 +992,23 @@ class PortalController extends Controller
         abort_unless($existing, 404);
 
         $data = $request->validate([
-            'name'          => 'required|max:150',
-            'email'         => ['required', 'email', Rule::unique('users', 'email')->ignore($id)],
-            'password'      => 'nullable|min:8',
-            'role'          => ['nullable', Rule::in(self::ROLES)],
+            'name' => 'required|max:150',
+            'email' => [
+                'required',
+                'email',
+                Rule::unique('users', 'email')->ignore($id),
+            ],
+            'password' => 'nullable|min:8',
+            'role' => ['nullable', Rule::in(self::ROLES)],
             'study_program' => ['nullable', Rule::in($this->studyPrograms())],
-            'lecturer_id'   => 'nullable|integer',
-            'course_ids'    => 'nullable|array|max:4',
-            'course_ids.*'  => 'integer|exists:courses,id',
+            'lecturer_id' => 'nullable|integer',
+            'course_ids' => 'nullable|array|max:4',
+            'course_ids.*' => 'integer|exists:courses,id',
         ], [
             'course_ids.max' => 'Satu dosen maksimal mengampu 4 mata kuliah.',
         ]);
 
-        // Program studi dan ID dosen hanya berlaku untuk kaprodi dan dosen.
-        // Role bisa kosong (akun sendiri), maka pakai role yang tersimpan.
+        // Program studi dan ID dosen hanya berlaku untuk kaprodi dan dosen
         $effectiveRole = $data['role'] ?? $existing->role;
 
         if (!in_array($effectiveRole, ['kaprodi', 'dosen'], true)) {
@@ -907,25 +1019,32 @@ class PortalController extends Controller
 
             if (empty($data['study_program'])) {
                 return back()
-                    ->withErrors(['study_program' => 'Program studi wajib diisi untuk akun Kaprodi.'])
+                    ->withErrors([
+                        'study_program' => 'Program studi wajib diisi untuk akun Kaprodi.',
+                    ])
                     ->withInput();
             }
         }
 
-        // course_ids bukan kolom di tabel users, jadi dikeluarkan dulu
+        // course_ids bukan kolom di tabel users
         $courseIds = array_values(array_unique($data['course_ids'] ?? []));
         unset($data['course_ids']);
 
-        // Mata kuliah yang dipilih harus milik program studi dosen ini
+        // Mata kuliah harus sesuai dengan program studi dosen
         if ($request->boolean('has_courses') && $courseIds) {
             $cocok = DB::table('courses')
                 ->whereIn('id', $courseIds)
-                ->where('study_program', $data['study_program'] ?? $existing->study_program ?? '')
+                ->where(
+                    'study_program',
+                    $data['study_program'] ?? $existing->study_program ?? ''
+                )
                 ->count();
 
             if ($cocok !== count($courseIds)) {
                 return back()
-                    ->withErrors(['course_ids' => 'Mata kuliah harus sesuai dengan program studi dosen.'])
+                    ->withErrors([
+                        'course_ids' => 'Mata kuliah harus sesuai dengan program studi dosen.',
+                    ])
                     ->withInput();
             }
         }
@@ -937,25 +1056,35 @@ class PortalController extends Controller
             unset($data['password']);
         }
 
-        // Role akun sendiri tidak boleh diubah (supaya super admin tidak kehilangan akses)
+        // Role akun sendiri tidak boleh diubah
         if ($id === (int) $request->user()->id || empty($data['role'])) {
             unset($data['role']);
         }
 
-        DB::table('users')->where('id', $id)->update($data + ['updated_at' => now()]);
+        DB::table('users')->where('id', $id)->update(
+            $data + ['updated_at' => now()]
+        );
 
         // Simpan mata kuliah yang diampu dosen
         $lecturerIdForCourses = $data['lecturer_id'] ?? $existing->lecturer_id;
 
-        if ($effectiveRole === 'dosen' && $request->boolean('has_courses') && $lecturerIdForCourses) {
-            $this->syncLecturerCourses((int) $lecturerIdForCourses, $courseIds);
+        if (
+            $effectiveRole === 'dosen'
+            && $request->boolean('has_courses')
+            && $lecturerIdForCourses
+        ) {
+            $this->syncLecturerCourses(
+                (int) $lecturerIdForCourses,
+                $courseIds
+            );
         }
 
         $this->audit(
             $request,
             'update',
             'users',
-            "Pengguna #{$id} diperbarui" . (!empty($request->password) ? ' (password diganti)' : '')
+            "Pengguna #{$id} diperbarui" .
+            (!empty($request->password) ? ' (password diganti)' : '')
         );
 
         return redirect()->route('portal.administration', 'users')
@@ -965,13 +1094,17 @@ class PortalController extends Controller
     public function toggleAdministration(Request $request, string $type, int $id)
     {
         abort_unless($type === 'users', 404);
-        abort_if($id === (int) $request->user()->id, 403, 'Tidak bisa menonaktifkan akun sendiri.');
+        abort_if(
+            $id === (int) $request->user()->id,
+            403,
+            'Tidak bisa menonaktifkan akun sendiri.'
+        );
 
         $user = DB::table('users')->where('id', $id)->first();
         abort_unless($user, 404);
 
         DB::table('users')->where('id', $id)->update([
-            'is_active'  => !$user->is_active,
+            'is_active' => !$user->is_active,
             'updated_at' => now(),
         ]);
 
@@ -979,21 +1112,29 @@ class PortalController extends Controller
             $request,
             'update',
             'users',
-            "Pengguna #{$id} " . ($user->is_active ? 'dinonaktifkan' : 'diaktifkan')
+            "Pengguna #{$id} " .
+            ($user->is_active ? 'dinonaktifkan' : 'diaktifkan')
         );
 
-        return back()->with('success', $user->is_active ? 'Akun dinonaktifkan.' : 'Akun diaktifkan.');
+        return back()->with(
+            'success',
+            $user->is_active ? 'Akun dinonaktifkan.' : 'Akun diaktifkan.'
+        );
     }
 
     public function destroyAdministration(Request $request, string $type, int $id)
     {
         abort_unless($type === 'users', 404);
-        abort_if($id === (int) $request->user()->id, 403, 'Tidak bisa menghapus akun sendiri.');
+        abort_if(
+            $id === (int) $request->user()->id,
+            403,
+            'Tidak bisa menghapus akun sendiri.'
+        );
 
         $user = DB::table('users')->where('id', $id)->first();
         abort_unless($user, 404);
 
-        // Pengajuan wajib punya pengaju, jadi akun yang pernah mengajukan tidak bisa dihapus
+        // Akun yang pernah mengajukan tidak bisa dihapus
         if (DB::table('submissions')->where('submitted_by', $id)->exists()) {
             return back()->withErrors([
                 'delete' => "Akun {$user->name} tidak bisa dihapus karena memiliki data pengajuan. Gunakan Nonaktifkan.",
@@ -1007,7 +1148,7 @@ class PortalController extends Controller
                 $request,
                 'delete',
                 'users',
-                "Pengguna #{$id} dihapus: {$user->name} ({$user->email}, {$user->role})"
+                "Akun #{$id} dihapus: {$user->name} ({$user->email}, {$user->role})"
             );
         });
 
@@ -1015,7 +1156,7 @@ class PortalController extends Controller
     }
 
     /* ------------------------------------------------------------------
-     | Review bahan mengajar (Raul)
+     | Review bahan mengajar
      * ------------------------------------------------------------------ */
 
     public function reviewMaterial(Request $r, int $submission)
@@ -1043,6 +1184,7 @@ class PortalController extends Controller
                 'required',
                 Rule::in(['complete', 'revision_required']),
             ],
+
             'review_note' => 'required_if:status,revision_required|nullable|min:5',
         ]);
 
@@ -1050,7 +1192,10 @@ class PortalController extends Controller
             ->where('submission_id', $submission)
             ->first();
 
-        abort_unless($material && $material->status === 'submitted', 422);
+        abort_unless(
+            $material && $material->status === 'submitted',
+            422
+        );
 
         DB::table('teaching_materials')
             ->where('submission_id', $submission)
@@ -1077,9 +1222,8 @@ class PortalController extends Controller
      * ------------------------------------------------------------------ */
 
     /**
-     * Daftar program studi yang sudah dikenal sistem, untuk pilihan dropdown:
-     * dari mata kuliah, dosen, akun pengguna, dan Data Master
-     * (kategori "Program Studi").
+     * Daftar program studi yang sudah dikenal sistem:
+     * dari mata kuliah, dosen, akun pengguna, dan Data Master.
      */
     private function studyPrograms(): array
     {
@@ -1100,7 +1244,8 @@ class PortalController extends Controller
             ->where('is_active', true)
             ->pluck('name');
 
-        return $fromCourses->merge($fromLecturers)
+        return $fromCourses
+            ->merge($fromLecturers)
             ->merge($fromUsers)
             ->merge($fromMaster)
             ->map(fn ($v) => trim($v))
@@ -1114,14 +1259,16 @@ class PortalController extends Controller
     private function syncLecturerCourses(int $lecturerId, array $courseIds): void
     {
         DB::transaction(function () use ($lecturerId, $courseIds) {
-            DB::table('course_lecturer')->where('lecturer_id', $lecturerId)->delete();
+            DB::table('course_lecturer')
+                ->where('lecturer_id', $lecturerId)
+                ->delete();
 
             foreach ($courseIds as $courseId) {
                 DB::table('course_lecturer')->insert([
-                    'course_id'   => $courseId,
+                    'course_id' => $courseId,
                     'lecturer_id' => $lecturerId,
-                    'created_at'  => now(),
-                    'updated_at'  => now(),
+                    'created_at' => now(),
+                    'updated_at' => now(),
                 ]);
             }
         });
@@ -1129,21 +1276,32 @@ class PortalController extends Controller
 
     private function authorizeDirectory(Request $request, string $type): void
     {
-        abort_unless(in_array($type, self::DIRECTORY_TYPES, true), 404);
+        abort_unless(
+            in_array($type, self::DIRECTORY_TYPES, true),
+            404
+        );
 
         abort_unless(
-            in_array($request->user()->role, self::DIRECTORY_ROLES[$type], true),
+            in_array(
+                $request->user()->role,
+                self::DIRECTORY_ROLES[$type],
+                true
+            ),
             403
         );
     }
 
-    private function audit(Request $request, string $action, string $subject, string $details): void
-    {
+    private function audit(
+        Request $request,
+        string $action,
+        string $subject,
+        string $details
+    ): void {
         DB::table('audit_logs')->insert([
-            'user_id'    => $request->user()->id,
-            'action'     => $action,
-            'subject'    => $subject,
-            'details'    => $details,
+            'user_id' => $request->user()->id,
+            'action' => $action,
+            'subject' => $subject,
+            'details' => $details,
             'created_at' => now(),
             'updated_at' => now(),
         ]);
