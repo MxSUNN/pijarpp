@@ -265,10 +265,7 @@ class PortalController extends Controller
                 'required',
                 Rule::in(['approved', 'revision_required']),
             ],
-            // Catatan wajib hanya kalau keputusannya revisi
-            'decision_note' => $request->input('approval_status') === 'revision_required'
-                ? 'required|min:5'
-                : 'nullable',
+            'decision_note' => 'nullable',
         ]);
 
         DB::table('submissions')->where('id', $id)->update($data + [
@@ -337,6 +334,26 @@ class PortalController extends Controller
 
             // Pilihan program studi (dropdown)
             $viewData['studyPrograms'] = $this->studyPrograms();
+
+            // Filter mata kuliah: ID mata kuliah, atau "none" untuk dosen tanpa mata kuliah.
+            // Nilai yang tidak dikenal diabaikan.
+            $courseFilter = $request->query('course');
+            $courseFilter = is_string($courseFilter)
+                && ($courseFilter === 'none' || $viewData['courses']->contains(fn ($c) => (string) $c->id === $courseFilter))
+                    ? $courseFilter
+                    : null;
+
+            if ($courseFilter !== null) {
+                $lecturerIds = DB::table('course_lecturer')
+                    ->when($courseFilter !== 'none', fn ($q) => $q->where('course_id', $courseFilter))
+                    ->pluck('lecturer_id');
+
+                $viewData['items'] = $courseFilter === 'none'
+                    ? $viewData['items']->whereNotIn('id', $lecturerIds)
+                    : $viewData['items']->whereIn('id', $lecturerIds);
+            }
+
+            $viewData['courseFilter'] = $courseFilter;
         }
 
         return view('portal.directory', $viewData);
@@ -507,6 +524,48 @@ class PortalController extends Controller
         );
     }
 
+    public function destroyDirectory(Request $request, string $type, int $id)
+    {
+        // Baru tersedia untuk Data Dosen
+        abort_unless($type === 'lecturers', 404);
+
+        $lecturer = DB::table('lecturers')->where('id', $id)->first();
+        abort_unless($lecturer, 404);
+
+        // Pengajuan wajib punya dosen, jadi dosen yang sudah dipakai tidak bisa dihapus
+        if (DB::table('submissions')->where('lecturer_id', $id)->exists()) {
+            return back()->withErrors([
+                'delete' => "Dosen {$lecturer->name} tidak bisa dihapus karena memiliki data pengajuan. Gunakan Nonaktifkan.",
+            ]);
+        }
+
+        $unlinked = DB::transaction(function () use ($request, $lecturer, $id) {
+            // Kedua tabel ini tidak punya foreign key ke lecturers, jadi dibersihkan manual
+            DB::table('course_lecturer')->where('lecturer_id', $id)->delete();
+            $unlinked = DB::table('users')->where('lecturer_id', $id)->update([
+                'lecturer_id' => null,
+                'updated_at'  => now(),
+            ]);
+
+            DB::table('lecturers')->where('id', $id)->delete();
+
+            $this->audit(
+                $request,
+                'delete',
+                'lecturers',
+                "Dosen #{$id} dihapus: {$lecturer->name} (" . ($lecturer->contact ?? '-') . ", {$lecturer->study_program})"
+            );
+
+            return $unlinked;
+        });
+
+        return back()->with(
+            'success',
+            "Dosen {$lecturer->name} dihapus."
+                . ($unlinked ? ' Akun loginnya masih ada di Pengguna & Role.' : '')
+        );
+    }
+
     /* ------------------------------------------------------------------
      | Jadwal
      * ------------------------------------------------------------------ */
@@ -624,12 +683,20 @@ class PortalController extends Controller
      | Administrasi (super admin)
      * ------------------------------------------------------------------ */
 
-    public function administration(string $type)
+    public function administration(Request $request, string $type)
     {
         abort_unless(in_array($type, self::ADMIN_TYPES, true), 404);
 
+        // Filter role di tabel pengguna; nilai yang tidak dikenal diabaikan
+        $roleFilter = $request->query('role');
+        $roleFilter = in_array($roleFilter, self::ROLES, true) ? $roleFilter : null;
+
         $items = match ($type) {
-            'users' => DB::table('users')->orderBy('name')->get(),
+            'users' => DB::table('users')
+                ->when($roleFilter, fn ($q) => $q->where('role', $roleFilter))
+                ->orderByRaw("CASE WHEN role = 'super_admin' THEN 0 ELSE 1 END") // super admin selalu paling atas
+                ->orderBy('name')
+                ->get(),
             'master' => DB::table('master_data')->orderBy('category')->get(),
             'audit' => DB::table('audit_logs')->latest()->limit(100)->get(),
             default => DB::table('submissions')
@@ -642,6 +709,7 @@ class PortalController extends Controller
             'type'          => $type,
             'items'         => $items,
             'studyPrograms' => $type === 'users' ? $this->studyPrograms() : [],
+            'roleFilter'    => $roleFilter,
         ]);
     }
 
@@ -915,6 +983,35 @@ class PortalController extends Controller
         );
 
         return back()->with('success', $user->is_active ? 'Akun dinonaktifkan.' : 'Akun diaktifkan.');
+    }
+
+    public function destroyAdministration(Request $request, string $type, int $id)
+    {
+        abort_unless($type === 'users', 404);
+        abort_if($id === (int) $request->user()->id, 403, 'Tidak bisa menghapus akun sendiri.');
+
+        $user = DB::table('users')->where('id', $id)->first();
+        abort_unless($user, 404);
+
+        // Pengajuan wajib punya pengaju, jadi akun yang pernah mengajukan tidak bisa dihapus
+        if (DB::table('submissions')->where('submitted_by', $id)->exists()) {
+            return back()->withErrors([
+                'delete' => "Akun {$user->name} tidak bisa dihapus karena memiliki data pengajuan. Gunakan Nonaktifkan.",
+            ]);
+        }
+
+        DB::transaction(function () use ($request, $user, $id) {
+            DB::table('users')->where('id', $id)->delete();
+
+            $this->audit(
+                $request,
+                'delete',
+                'users',
+                "Pengguna #{$id} dihapus: {$user->name} ({$user->email}, {$user->role})"
+            );
+        });
+
+        return back()->with('success', "Akun {$user->name} dihapus.");
     }
 
     /* ------------------------------------------------------------------

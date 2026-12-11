@@ -108,6 +108,10 @@ Route::middleware('auth')->prefix('dashboard')->name('portal.')->group(function 
         ->middleware('role:super_admin,admin_pijar_suar,admin_kerma')
         ->name('directory.toggle');
 
+    Route::delete('/data/{type}/{id}', [PortalController::class, 'destroyDirectory'])
+        ->middleware('role:super_admin')
+        ->name('directory.destroy');
+
     // Jadwal
     Route::get('/jadwal', [PortalController::class, 'schedules'])
         ->name('schedules');
@@ -153,6 +157,10 @@ Route::middleware('auth')->prefix('dashboard')->name('portal.')->group(function 
     Route::patch('/administrasi/{type}/{id}/status', [PortalController::class, 'toggleAdministration'])
         ->middleware('role:super_admin')
         ->name('administration.toggle');
+
+    Route::delete('/administrasi/{type}/{id}', [PortalController::class, 'destroyAdministration'])
+        ->middleware('role:super_admin')
+        ->name('administration.destroy');
         
     // Impor data (khusus super admin)
     Route::get('/impor', [ImportController::class, 'index'])

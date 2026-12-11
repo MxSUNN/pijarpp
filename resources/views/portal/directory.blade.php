@@ -8,6 +8,14 @@
     <h1 class="title">Data {{ ucfirst($type) }}</h1>
 
     <section class="panel">
+        @include('portal.partials.table-search', [
+            'placeholder' => [
+                'lecturers'     => 'Cari nama, kontak, institusi, atau mata kuliah...',
+                'practitioners' => 'Cari nama, kontak, institusi, atau kompetensi...',
+                'partners'      => 'Cari nama, kontak, institusi, atau industri...',
+            ][$type],
+        ])
+
         <div style="overflow:auto">
             <table>
                 <thead>
@@ -16,12 +24,56 @@
                         <th>Institusi / Prodi</th>
                         <th>{{ $type === 'lecturers' ? 'Mata kuliah' : 'Kompetensi / Industri' }}</th>
                         <th>Status</th>
-                        <th>Aksi</th>
+                        <th>
+                            <div style="display:flex;align-items:center;justify-content:space-between;gap:12px">
+                                <span>Aksi</span>
+
+                                @if($type === 'lecturers')
+                                    @php
+                                        $activeCourse = $courses->first(fn ($c) => (string) $c->id === $courseFilter);
+                                    @endphp
+
+                                    <button
+                                        type="button"
+                                        class="input course-filter-btn"
+                                        popovertarget="course-filter"
+                                        aria-label="Filter mata kuliah"
+                                    >
+                                        <span>{{ $activeCourse->course_name ?? ($courseFilter === 'none' ? 'Belum ada mata kuliah' : 'Semua mata kuliah') }}</span>
+                                        <span aria-hidden="true">▾</span>
+                                    </button>
+
+                                    {{-- Menu bertingkat: program studi dulu, lalu mata kuliahnya --}}
+                                    <div id="course-filter" class="course-filter-menu" popover>
+                                        <a
+                                            href="{{ route('portal.directory', 'lecturers') }}"
+                                            @class(['is-active' => $courseFilter === null])
+                                        >Semua mata kuliah</a>
+                                        <a
+                                            href="{{ route('portal.directory', ['type' => 'lecturers', 'course' => 'none']) }}"
+                                            @class(['is-active' => $courseFilter === 'none'])
+                                        >Belum ada mata kuliah</a>
+
+                                        @foreach($courses->groupBy('study_program') as $prodi => $list)
+                                            <details name="course-filter-prodi" @if($activeCourse && $activeCourse->study_program === $prodi) open @endif>
+                                                <summary>{{ $prodi }}</summary>
+                                                @foreach($list as $c)
+                                                    <a
+                                                        href="{{ route('portal.directory', ['type' => 'lecturers', 'course' => $c->id]) }}"
+                                                        @class(['is-active' => $courseFilter === (string) $c->id])
+                                                    >{{ $c->course_name }}</a>
+                                                @endforeach
+                                            </details>
+                                        @endforeach
+                                    </div>
+                                @endif
+                            </div>
+                        </th>
                     </tr>
                 </thead>
                 <tbody>
                     @foreach($items as $x)
-                        <tr @if(!$x->is_active) style="opacity:.6" @endif>
+                        <tr data-search-row @if(!$x->is_active) style="opacity:.6" @endif>
                             <td>
                                 <strong>{{ $x->name }}</strong>
                                 <br>
@@ -65,14 +117,105 @@
                                             {{ $x->is_active ? 'Nonaktifkan' : 'Aktifkan' }}
                                         </button>
                                     </form>
+
+                                    @if($type === 'lecturers' && auth()->user()->role === 'super_admin')
+                                        <form
+                                            method="post"
+                                            action="{{ route('portal.directory.destroy', [$type, $x->id]) }}"
+                                        >
+                                            @csrf
+                                            @method('DELETE')
+                                            <button
+                                                class="btn"
+                                                type="submit"
+                                                style="background:#fdecea;color:#b42318"
+                                                aria-label="Delete dosen {{ $x->name }}"
+                                                onclick="return confirm({{ Js::from('Hapus permanen dosen ' . $x->name . ' (' . ($x->contact ?? '-') . ')? Tindakan ini tidak bisa dibatalkan.') }})"
+                                            >
+                                                DELETE
+                                            </button>
+                                        </form>
+                                    @endif
                                 </div>
                             </td>
                         </tr>
                     @endforeach
+
+                    @if($type === 'lecturers' && $items->isEmpty())
+                        <tr>
+                            <td colspan="5" class="muted">Tidak ada dosen untuk filter ini.</td>
+                        </tr>
+                    @endif
                 </tbody>
             </table>
         </div>
     </section>
+
+    @if($type === 'lecturers')
+        <style>
+            .course-filter-btn {
+                display: flex; align-items: center; justify-content: space-between; gap: 8px;
+                width: 210px; padding: 8px 10px; font-size: 13px; text-align: left; cursor: pointer;
+                letter-spacing: normal; text-transform: none;
+            }
+            .course-filter-btn span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+            .course-filter-menu {
+                position: fixed; inset: auto; margin: 0; padding: 6px; width: 300px; max-width: calc(100vw - 16px);
+                overflow-y: auto; background: white; border: 1px solid #ccd8d1; border-radius: 12px;
+                box-shadow: 0 12px 30px rgba(20, 60, 43, .18);
+                font-size: 14px; font-weight: 400; letter-spacing: normal; text-transform: none; text-align: left; color: #1c3329;
+            }
+            .course-filter-menu a,
+            .course-filter-menu summary {
+                display: flex; align-items: center; justify-content: space-between;
+                padding: 9px 10px; border-radius: 8px; color: inherit; text-decoration: none; cursor: pointer;
+            }
+            .course-filter-menu summary { font-weight: 700; list-style: none; }
+            .course-filter-menu summary::-webkit-details-marker { display: none; }
+            .course-filter-menu summary::after { content: "▾"; transition: transform .2s; }
+            .course-filter-menu details[open] summary::after { transform: rotate(180deg); }
+            .course-filter-menu details a { padding-left: 24px; }
+            .course-filter-menu a:hover,
+            .course-filter-menu summary:hover { background: #eef5f1; }
+            .course-filter-menu a.is-active { background: #e98a35; font-weight: 700; }
+        </style>
+
+        <script>
+            // Menu ditempel tepat di bawah tombol filter
+            (function () {
+                const menu = document.getElementById('course-filter');
+                const button = document.querySelector('[popovertarget="course-filter"]');
+
+                function place() {
+                    if (!menu.matches(':popover-open')) return;
+
+                    const b = button.getBoundingClientRect();
+                    const left = Math.min(b.right - menu.offsetWidth, window.innerWidth - menu.offsetWidth - 8);
+
+                    menu.style.left = Math.max(8, left) + 'px';
+                    menu.style.top = (b.bottom + 6) + 'px';
+                    menu.style.maxHeight = Math.max(160, window.innerHeight - b.bottom - 16) + 'px';
+                }
+
+                // Kata kunci pencarian tetap terbawa saat memilih mata kuliah
+                menu.addEventListener('click', function (e) {
+                    const link = e.target.closest('a');
+                    const q = document.getElementById('table-search').value.trim();
+                    if (!link) return;
+
+                    const url = new URL(link.href);
+                    if (q) url.searchParams.set('q', q); else url.searchParams.delete('q');
+                    link.href = url;
+                });
+
+                menu.addEventListener('toggle', place);
+                window.addEventListener('resize', place);
+                window.addEventListener('scroll', function (e) {
+                    if (e.target !== menu) place();
+                }, true);
+            })();
+        </script>
+    @endif
 
     <form class="panel form-grid" method="post" action="{{ route('portal.directory.save', $type) }}">
         @csrf

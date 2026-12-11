@@ -1,11 +1,11 @@
 @extends('layouts.portal')
 
-@section('title', 'Impor Data')
+@section('title', 'Import Data')
 
 @section('content')
-    <p class="eyebrow">DATA MASTER</p>
+    <p class="eyebrow">ADMINISTRASI SISTEM</p>
 
-    <h1 class="title">Impor Data</h1>
+    <h1 class="title">Import Data</h1>
 
     <p class="muted">
         Unggah data program studi, mata kuliah, dosen, dan pengampu memakai template.
@@ -73,7 +73,7 @@
         </div>
 
         <p class="muted" style="margin-bottom:0">
-            Impor ulang aman: data yang sudah ada diperbarui, bukan digandakan.
+            Import ulang aman: data yang sudah ada diperbarui, bukan digandakan.
             Dosen yang tercantum di pengampu: daftar matkulnya diganti sesuai file.
         </p>
     </section>

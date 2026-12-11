@@ -8,7 +8,7 @@
     {{-- ===== HEADER SELAMAT DATANG ===== --}}
     @include('dashboard.partials.welcome-hero', [
         'eyebrow'     => 'SUPER ADMIN · PENGELOLA SISTEM',
-        'text'        => 'Berikut gambaran menyeluruh aktivitas PIJAR-HUB di semua program studi. Kelola akun pengguna, data master, dan pantau jejak aktivitas sistem.',
+        'text'        => 'Berikut gambaran menyeluruh aktivitas PIJAR-HUB di semua program studi. Kelola akun pengguna dan pantau jejak aktivitas sistem.',
         'ctaLabel'    => 'Kelola Pengguna',
         'ctaUrl'      => route('portal.administration', 'users'),
         'metricLabel' => 'Pengguna aktif',

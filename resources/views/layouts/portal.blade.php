@@ -222,17 +222,10 @@
                 {{-- Khusus Super Admin --}}
                 @if($role === 'super_admin')
                     <a
-                        class="{{ $urlNow === route('portal.administration', 'master') ? 'active' : '' }}"
-                        href="{{ route('portal.administration', 'master') }}"
-                    >
-                        Data Master
-                    </a>
-
-                    <a
                         class="{{ request()->routeIs('portal.import*') ? 'active' : '' }}"
                         href="{{ route('portal.import') }}"
                     >
-                        Impor Data
+                        Import Data
                     </a>
 
                     <a

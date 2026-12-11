@@ -81,7 +81,7 @@ class ImportController extends Controller
         $guide->setTitle('PETUNJUK');
 
         $lines = [
-            ['PETUNJUK PENGISIAN - IMPOR DATA PIJAR-SUAR'],
+            ['PETUNJUK PENGISIAN - IMPORT DATA PIJAR-SUAR'],
             [''],
             ['1. Isi sheet program_studi, matkul, dosen, dan pengampu. Jangan ubah baris pertama (judul kolom).'],
             ['2. Sheet yang tidak dipakai boleh dibiarkan kosong. Sheet PETUNJUK ini tidak ikut dibaca.'],
@@ -94,7 +94,7 @@ class ImportController extends Controller
             ['   aktif diisi ya atau tidak. Kosong = aktif untuk dosen baru, dan tidak mengubah status dosen yang sudah ada.'],
             ['6. pengampu: email_dosen | kode_matkul. Satu baris untuk satu pasangan dosen dan mata kuliah.'],
             ['   Maksimal 4 mata kuliah per dosen. Program studi dosen dan mata kuliah harus sama.'],
-            ['7. Impor ulang aman: matkul dicocokkan lewat kode_matkul, dosen lewat email_kampus.'],
+            ['7. Import ulang aman: matkul dicocokkan lewat kode_matkul, dosen lewat email_kampus.'],
             ['   Dosen yang tercantum di sheet pengampu: daftar mata kuliahnya diganti sesuai file ini.'],
             ['8. Setelah diunggah, sistem memeriksa dulu dan menampilkan laporan. Data baru disimpan setelah Anda menekan Konfirmasi.'],
         ];
@@ -124,7 +124,7 @@ class ImportController extends Controller
 
         return response()->streamDownload(function () use ($book) {
             (new Xlsx($book))->save('php://output');
-        }, 'template-impor-pijar-suar.xlsx', [
+        }, 'template-import-pijar-suar.xlsx', [
             'Content-Type' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
         ]);
     }
@@ -225,14 +225,14 @@ class ImportController extends Controller
 
         if (! $token || ! preg_match('/^[A-Za-z0-9]{40}$/', $token)) {
             return redirect()->route('portal.import')
-                ->withErrors(['files' => 'Sesi impor tidak ditemukan. Unggah dan periksa file lagi.']);
+                ->withErrors(['files' => 'Sesi import tidak ditemukan. Unggah dan periksa file lagi.']);
         }
 
         $path = "imports/{$token}.json";
 
         if (! Storage::disk('local')->exists($path)) {
             return redirect()->route('portal.import')
-                ->withErrors(['files' => 'Data impor sudah kedaluwarsa. Unggah dan periksa file lagi.']);
+                ->withErrors(['files' => 'Data import sudah kedaluwarsa. Unggah dan periksa file lagi.']);
         }
 
         $tables = json_decode(Storage::disk('local')->get($path), true) ?: [];
@@ -337,7 +337,7 @@ class ImportController extends Controller
             'user_id'    => $request->user()->id,
             'action'     => 'create',
             'subject'    => 'import',
-            'details'    => 'Impor data. ' . $ringkasan,
+            'details'    => 'Import data. ' . $ringkasan,
             'created_at' => now(),
             'updated_at' => now(),
         ]);
@@ -346,7 +346,7 @@ class ImportController extends Controller
         session()->forget('import_token');
 
         return redirect()->route('portal.import')
-            ->with('success', 'Impor selesai. ' . $ringkasan);
+            ->with('success', 'Import selesai. ' . $ringkasan);
     }
 
     /* ------------------------------------------------------------------

@@ -11,6 +11,12 @@
 
         @if($type === 'users')
 
+            {{-- Pencarian langsung; ikut terkirim bersama filter role --}}
+            @include('portal.partials.table-search', [
+                'placeholder' => 'Cari nama, email, atau role...',
+                'form' => 'role-filter',
+            ])
+
             {{-- Tabel khusus Pengguna & Role --}}
             <div style="overflow:auto">
                 <table>
@@ -20,12 +26,37 @@
                             <th>Email</th>
                             <th>Role</th>
                             <th>Status</th>
-                            <th>Aksi</th>
+                            <th>
+                                <div style="display:flex;align-items:center;justify-content:space-between;gap:12px">
+                                    <span>Aksi</span>
+
+                                    <form id="role-filter" method="get" action="{{ route('portal.administration', 'users') }}">
+                                        <select
+                                            class="input"
+                                            name="role"
+                                            aria-label="Filter role"
+                                            onchange="this.form.submit()"
+                                            style="width:auto;padding:8px 10px;font-size:13px;letter-spacing:normal;text-transform:none"
+                                        >
+                                            <option value="">Semua role</option>
+                                            @foreach([
+                                                'super_admin' => 'Super Admin',
+                                                'admin_pijar_suar' => 'Admin PIJAR SUAR',
+                                                'kaprodi' => 'Kaprodi',
+                                                'dosen' => 'Dosen',
+                                                'admin_kerma' => 'Admin Kerma',
+                                            ] as $value => $label)
+                                                <option value="{{ $value }}" @selected($roleFilter === $value)>{{ $label }}</option>
+                                            @endforeach
+                                        </select>
+                                    </form>
+                                </div>
+                            </th>
                         </tr>
                     </thead>
                     <tbody>
                         @foreach($items as $x)
-                            <tr @if(!$x->is_active) style="opacity:.6" @endif>
+                            <tr data-search-row @if(!$x->is_active) style="opacity:.6" @endif>
                                 <td><strong>{{ $x->name }}</strong></td>
                                 <td>{{ $x->email }}</td>
                                 <td>{{ $x->role }}</td>
@@ -41,7 +72,7 @@
                                             Edit
                                         </a>
 
-                                        {{-- Akun sendiri tidak boleh dinonaktifkan --}}
+                                        {{-- Akun sendiri tidak boleh dinonaktifkan atau dihapus --}}
                                         @if((int) $x->id !== (int) auth()->id())
                                             <form
                                                 method="post"
@@ -57,11 +88,34 @@
                                                     {{ $x->is_active ? 'Nonaktifkan' : 'Aktifkan' }}
                                                 </button>
                                             </form>
+
+                                            <form
+                                                method="post"
+                                                action="{{ route('portal.administration.destroy', ['users', $x->id]) }}"
+                                            >
+                                                @csrf
+                                                @method('DELETE')
+                                                <button
+                                                    class="btn"
+                                                    type="submit"
+                                                    style="background:#fdecea;color:#b42318"
+                                                    aria-label="Delete akun {{ $x->name }}"
+                                                    onclick="return confirm({{ Js::from('Hapus permanen akun ' . $x->name . ' (' . $x->email . ')? Tindakan ini tidak bisa dibatalkan.') }})"
+                                                >
+                                                    DELETE
+                                                </button>
+                                            </form>
                                         @endif
                                     </div>
                                 </td>
                             </tr>
                         @endforeach
+
+                        @if($items->isEmpty())
+                            <tr>
+                                <td colspan="5" class="muted">Tidak ada pengguna dengan role ini.</td>
+                            </tr>
+                        @endif
                     </tbody>
                 </table>
             </div>

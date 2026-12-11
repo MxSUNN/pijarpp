@@ -92,8 +92,8 @@
             </label>
 
             <label class="wide">
-                <span id="decision_note_label">Catatan (opsional)</span>
-                <textarea name="decision_note" id="decision_note"></textarea>
+                <span>Catatan (opsional)</span>
+                <textarea name="decision_note"></textarea>
             </label>
 
             <button class="btn primary">Simpan keputusan</button>
@@ -130,24 +130,4 @@
             @endforeach
         </section>
     @endif
-
-    {{-- Catatan wajib hanya kalau keputusan = Revision Required --}}
-    <script>
-        document.addEventListener('DOMContentLoaded', function () {
-            var status = document.getElementById('approval_status');
-            var note = document.getElementById('decision_note');
-            var label = document.getElementById('decision_note_label');
-
-            if (!status || !note || !label) return;
-
-            function sync() {
-                var wajib = status.value === 'revision_required';
-                note.required = wajib;
-                label.textContent = wajib ? 'Catatan revisi (wajib)' : 'Catatan (opsional)';
-            }
-
-            status.addEventListener('change', sync);
-            sync();
-        });
-    </script>
 @endsection
