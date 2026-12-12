@@ -238,6 +238,7 @@
 
                 $canKelolaUser = $role === 'super_admin';
                 $canLihatRekap = $role === 'super_admin';
+                $canLihatLaporan = in_array($role, ['super_admin', 'admin_pijar_suar']);
                 $canLihatMateri = $role !== 'admin_kerma';
 
                 $canLihatAkun =
@@ -250,7 +251,8 @@
                     request()->routeIs(
                         'portal.submissions',
                         'portal.submissions.show',
-                        'portal.materials*'
+                        'portal.materials*',
+                        'portal.reports*'
                     ) || $urlNow === $urlRecap;
 
                 $akunOpen = in_array($urlNow, [
@@ -293,6 +295,15 @@
                                 href="{{ route('portal.materials') }}"
                             >
                                 Pelaporan Bahan Mengajar
+                            </a>
+                        @endif
+
+                        @if($canLihatLaporan)
+                            <a
+                                class="{{ request()->routeIs('portal.reports*') ? 'active' : '' }}"
+                                href="{{ route('portal.reports.index') }}"
+                            >
+                                Laporan Kelas
                             </a>
                         @endif
 

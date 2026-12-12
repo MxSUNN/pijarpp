@@ -7,6 +7,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Validation\Rule;
+use Illuminate\Support\Str;
 
 class PortalController extends Controller
 {
@@ -226,7 +227,7 @@ class PortalController extends Controller
             ->with('success', 'Pengajuan berhasil dikirim.');
     }
 
-    public function showSubmission(Request $request, int $id)
+            public function showSubmission(Request $request, int $id)
     {
         $item = $this->scopedByRole(DB::table('submissions'), $request)
             ->where('id', $id)
@@ -234,23 +235,47 @@ class PortalController extends Controller
 
         abort_unless($item, 404);
 
-        // Mengambil praktisi yang sudah ditugaskan
-        $assignedPractitioner = $item->practitioner_id
-            ? DB::table('practitioners')->find($item->practitioner_id)
-            : null;
+        // Semua praktisi yang sudah ditugaskan di pengajuan ini
+        $assignedPractitioners = DB::table('submission_practitioner')
+            ->join('practitioners', 'practitioners.id', '=', 'submission_practitioner.practitioner_id')
+            ->where('submission_practitioner.submission_id', $id)
+            ->orderBy('practitioners.name')
+            ->get([
+                'practitioners.id',
+                'practitioners.name',
+                'submission_practitioner.id as link_id',
+                'submission_practitioner.token',
+            ]);
 
-        // Mengambil mitra yang sudah ditugaskan
+        // Mitra yang sudah ditugaskan (masih satu mitra)
         $assignedPartner = $item->partner_id
             ? DB::table('partners')->find($item->partner_id)
             : null;
 
+        // Praktisi yang sudah mengisi evaluasi
+        $evaluatedLinks = DB::table('evaluations')
+            ->where('submission_id', $id)
+            ->whereNotNull('submission_practitioner_id')
+            ->pluck('submission_practitioner_id')
+            ->all();
+
         return view('portal.submission-detail', [
             'item' => $item,
-            'assignedPractitioner' => $assignedPractitioner,
+            'assignedPractitioners' => $assignedPractitioners,
             'assignedPartner' => $assignedPartner,
+            'evaluatedLinks' => $evaluatedLinks,
 
+            // Jadwal pertemuan milik pengajuan ini
+            'schedules' => DB::table('schedules')
+                ->where('submission_id', $id)
+                ->orderBy('date')
+                ->orderBy('time')
+                ->get(),
+
+            // Dropdown hanya menampilkan praktisi aktif yang belum ditugaskan
             'practitioners' => DB::table('practitioners')
                 ->where('is_active', true)
+                ->whereNotIn('id', $assignedPractitioners->pluck('id'))
                 ->orderBy('name')
                 ->get(),
 
@@ -288,18 +313,11 @@ class PortalController extends Controller
         return back()->with('success', 'Keputusan tersimpan.');
     }
 
-    public function assign(Request $request, int $id)
+        public function assign(Request $request, int $id)
     {
         $data = $request->validate([
-            'kind' => [
-                'required',
-                Rule::in(['practitioner', 'partner']),
-            ],
-
-            'assignee_id' => [
-                'required',
-                'integer',
-            ],
+            'kind' => ['required', Rule::in(['practitioner', 'partner'])],
+            'assignee_id' => ['required', 'integer'],
         ]);
 
         $submission = DB::table('submissions')->find($id);
@@ -309,8 +327,6 @@ class PortalController extends Controller
             $request->user()->role === 'super_admin'
             && $data['kind'] === 'practitioner';
 
-        // Role lainnya tetap harus menunggu pengajuan Approved.
-        // Penugasan mitra juga tetap harus menunggu Approved.
         abort_unless(
             $submission && (
                 $submission->approval_status === 'approved'
@@ -319,7 +335,6 @@ class PortalController extends Controller
             422
         );
 
-        // Memastikan data praktisi atau mitra tersedia dan aktif
         $table = $data['kind'] === 'practitioner'
             ? 'practitioners'
             : 'partners';
@@ -331,15 +346,133 @@ class PortalController extends Controller
 
         abort_unless($assigneeExists, 422, 'Praktisi atau mitra tidak ditemukan atau tidak aktif.');
 
-        DB::table('submissions')
-            ->where('id', $id)
-            ->update([
-                $data['kind'] . '_id' => $data['assignee_id'],
-                $data['kind'] . '_status' => 'assigned',
+        // Praktisi: ditambahkan, bukan menimpa
+        if ($data['kind'] === 'practitioner') {
+            $already = DB::table('submission_practitioner')
+                ->where('submission_id', $id)
+                ->where('practitioner_id', $data['assignee_id'])
+                ->exists();
+
+            abort_if($already, 422, 'Praktisi ini sudah ditugaskan di pengajuan ini.');
+
+            DB::table('submission_practitioner')->insert([
+                'submission_id' => $id,
+                'practitioner_id' => $data['assignee_id'],
+                'token' => Str::random(40),
+                'created_at' => now(),
                 'updated_at' => now(),
             ]);
 
+            DB::table('submissions')->where('id', $id)->update([
+                'practitioner_status' => 'assigned',
+                'updated_at' => now(),
+            ]);
+
+            return back()->with('success', 'Praktisi ditambahkan.');
+        }
+
+        // Mitra: masih satu mitra per pengajuan
+        DB::table('submissions')->where('id', $id)->update([
+            'partner_id' => $data['assignee_id'],
+            'partner_status' => 'assigned',
+            'updated_at' => now(),
+        ]);
+
         return back()->with('success', 'Penugasan tersimpan.');
+    }
+
+    public function unassignPractitioner(Request $request, int $id, int $link)
+    {
+        $deleted = DB::table('submission_practitioner')
+            ->where('id', $link)
+            ->where('submission_id', $id)
+            ->delete();
+
+        abort_unless($deleted, 404);
+
+        // Kalau sudah tidak ada praktisi tersisa, kembalikan statusnya
+        $stillHas = DB::table('submission_practitioner')
+            ->where('submission_id', $id)
+            ->exists();
+
+        if (! $stillHas) {
+            DB::table('submissions')->where('id', $id)->update([
+                'practitioner_status' => 'not_assigned',
+                'updated_at' => now(),
+            ]);
+        }
+
+        return back()->with('success', 'Praktisi dihapus dari pengajuan.');
+    }
+
+        public function storeSchedule(Request $request, int $id)
+    {
+        // scopedByRole memastikan kaprodi hanya bisa mengubah pengajuan prodinya
+        $submission = $this->scopedByRole(DB::table('submissions'), $request)
+            ->where('id', $id)
+            ->first();
+
+        abort_unless($submission, 404);
+        abort_unless(
+            $submission->approval_status === 'approved',
+            422,
+            'Jadwal hanya bisa dibuat setelah pengajuan disetujui.'
+        );
+
+        $data = $request->validate([
+            'date' => ['required', 'date'],
+            'time' => ['required', 'string', 'max:50'],
+            'location' => ['required', 'string', 'max:255'],
+        ]);
+
+        // Aturan SOP PIJAR: satu MK maksimal 7 pertemuan praktisi
+        if ($submission->program_type === 'PIJAR') {
+            $count = DB::table('schedules')->where('submission_id', $id)->count();
+
+            if ($count >= 7) {
+                return back()->withErrors([
+                    'date' => 'Satu MK PIJAR maksimal 7 pertemuan praktisi.',
+                ]);
+            }
+        }
+
+        DB::table('schedules')->insert([
+            'submission_id' => $id,
+            'course_name' => $submission->course_name,
+            'study_program' => $submission->study_program,
+            'date' => $data['date'],
+            'time' => $data['time'],
+            'location' => $data['location'],
+            'is_published' => true,
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+
+        return back()->with('success', 'Pertemuan ditambahkan.');
+    }
+
+    public function destroySchedule(Request $request, int $id, int $schedule)
+    {
+        $submission = $this->scopedByRole(DB::table('submissions'), $request)
+            ->where('id', $id)
+            ->first();
+
+        abort_unless($submission, 404);
+
+            if (DB::table('attendances')->where('schedule_id', $schedule)->exists()) {
+            return back()->withErrors([
+                'date' => 'Pertemuan ini sudah punya data presensi, tidak bisa dihapus.',
+            ]);
+        }
+
+        $deleted = DB::table('schedules')
+            ->where('id', $schedule)
+            ->where('submission_id', $id)
+            ->delete();
+
+        abort_unless($deleted, 404);
+
+        return back()->with('success', 'Pertemuan dihapus.');
     }
 
     /* ------------------------------------------------------------------

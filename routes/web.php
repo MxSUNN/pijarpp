@@ -8,9 +8,13 @@ use App\Http\Controllers\Dashboard\DosenDashboardController;
 use App\Http\Controllers\Dashboard\KaprodiDashboardController;
 use App\Http\Controllers\Dashboard\SuperAdminDashboardController;
 use App\Http\Controllers\ImportController;
+use App\Http\Controllers\PublicAttendanceController;
 use App\Http\Controllers\PortalController;
 use App\Http\Controllers\PublicController;
 use Illuminate\Support\Facades\Route;
+use App\Http\Controllers\PublicEvaluationController;
+use App\Http\Controllers\DosenEvaluationController;
+use App\Http\Controllers\ReportController;
 
 /*
 |--------------------------------------------------------------------------
@@ -20,6 +24,21 @@ use Illuminate\Support\Facades\Route;
 
 Route::get('/home', PublicController::class)->name('home');
 Route::redirect('/', '/home');
+Route::get('/presensi/{token}', [PublicAttendanceController::class, 'show'])
+    ->middleware('throttle:30,1')
+    ->name('attendance.show');
+
+Route::post('/presensi/{token}/{schedule}', [PublicAttendanceController::class, 'store'])
+    ->middleware('throttle:10,1')
+    ->name('attendance.store');
+
+Route::get('/evaluasi/{token}', [PublicEvaluationController::class, 'show'])
+    ->middleware('throttle:30,1')
+    ->name('evaluation.show');
+
+Route::post('/evaluasi/{token}', [PublicEvaluationController::class, 'store'])
+    ->middleware('throttle:10,1')
+    ->name('evaluation.store');
 
 /*
 |--------------------------------------------------------------------------
@@ -90,6 +109,26 @@ Route::middleware('auth')->prefix('dashboard')->name('portal.')->group(function 
     Route::patch('/pengajuan/{id}/penugasan', [PortalController::class, 'assign'])
         ->middleware('role:super_admin,admin_pijar_suar,admin_kerma')
         ->name('submissions.assign');
+
+    Route::delete('/pengajuan/{id}/praktisi/{link}', [PortalController::class, 'unassignPractitioner'])
+        ->middleware('role:super_admin,admin_pijar_suar,admin_kerma')
+        ->name('submissions.practitioners.destroy');
+
+    Route::post('/pengajuan/{id}/jadwal', [PortalController::class, 'storeSchedule'])
+        ->middleware('role:super_admin,kaprodi')
+        ->name('submissions.schedules.store');
+
+    Route::delete('/pengajuan/{id}/jadwal/{schedule}', [PortalController::class, 'destroySchedule'])
+        ->middleware('role:super_admin,kaprodi')
+        ->name('submissions.schedules.destroy');
+
+        Route::get('/pengajuan/{id}/evaluasi', [DosenEvaluationController::class, 'show'])
+        ->middleware('role:dosen')
+        ->name('submissions.evaluation.show');
+
+    Route::post('/pengajuan/{id}/evaluasi', [DosenEvaluationController::class, 'store'])
+        ->middleware('role:dosen')
+        ->name('submissions.evaluation.store');
 
     // Data master
     Route::get('/data/{type}', [PortalController::class, 'directory'])
@@ -178,6 +217,15 @@ Route::middleware('auth')->prefix('dashboard')->name('portal.')->group(function 
     Route::post('/impor/simpan', [ImportController::class, 'commit'])
         ->middleware('role:super_admin')
         ->name('import.commit');
+
+    // Laporan pelaksanaan kelas
+    Route::get('/laporan', [ReportController::class, 'index'])
+        ->middleware('role:super_admin,admin_pijar_suar')
+        ->name('reports.index');
+
+    Route::get('/laporan/{id}', [ReportController::class, 'show'])
+        ->middleware('role:super_admin,admin_pijar_suar')
+        ->name('reports.show');
 
     // Dokumen
     Route::get('/dokumen', [PortalController::class, 'documents'])
