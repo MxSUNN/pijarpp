@@ -135,48 +135,6 @@
         </section>
     </div>
 
-    {{-- KEPUTUSAN --}}
-    @if(in_array($role, ['super_admin', 'admin_pijar_suar']))
-        <form class="panel form-grid"
-              method="post"
-              action="{{ route('portal.submissions.decide', $item->id) }}">
-            @csrf
-            @method('PATCH')
-
-            <label>
-                <span>Keputusan</span>
-
-                <select name="approval_status" id="approval_status">
-                    <option value="approved"
-                        @selected(old('approval_status', $status) === 'approved')>
-                        Approved
-                    </option>
-
-                    <option value="revision_required"
-                        @selected(old('approval_status', $status) === 'revision_required')>
-                        Revision Required
-                    </option>
-                </select>
-
-                @error('approval_status')
-                    <small class="muted">{{ $message }}</small>
-                @enderror
-            </label>
-
-            <label class="wide">
-                <span>Catatan (wajib jika Revision Required)</span>
-
-                <textarea name="decision_note">{{ old('decision_note', $item->decision_note) }}</textarea>
-
-                @error('decision_note')
-                    <small class="muted">{{ $message }}</small>
-                @enderror
-            </label>
-
-            <button class="btn primary">Simpan keputusan</button>
-        </form>
-    @endif
-
     {{-- PENUGASAN PRAKTISI DAN MITRA --}}
     @if(in_array($role, ['super_admin', 'admin_pijar_suar', 'admin_kerma']))
 
@@ -245,13 +203,16 @@
     @endif
 
         {{-- JADWAL PERTEMUAN PRAKTISI --}}
-    @if($isApproved)
+    @php $canDecide = in_array($role, ['super_admin', 'admin_pijar_suar']); @endphp
+    @if($isApproved || $canDecide)
         <section class="panel">
             <h3>Jadwal Pertemuan Praktisi</h3>
+            <p class="muted">Pertemuan di sini otomatis tampil di Jadwal Perkuliahan untuk semua role.</p>
 
             @forelse($schedules as $s)
                 <div style="display:flex; align-items:center; gap:8px; margin:4px 0;">
                     <span>
+                        @if($s->title)<strong>{{ $s->title }}</strong> · @endif
                         {{ \Carbon\Carbon::parse($s->date)->format('d/m/Y') }}
                         · {{ $s->time }} · {{ $s->location }}
                     </span>
@@ -270,42 +231,311 @@
                 <p class="muted">Belum ada jadwal pertemuan.</p>
             @endforelse
 
-            @if(in_array($role, ['super_admin', 'kaprodi']))
-                <form class="form-grid"
-                      method="post"
-                      action="{{ route('portal.submissions.schedules.store', $item->id) }}"
-                      style="margin-top:16px">
-                    @csrf
+            @if($canDecide)
+                @php
+                    $startNow = old('start_time', '09:00');
+                    $endNow = old('end_time');
+                    $toMin = fn ($t) => intdiv((int) str_replace(':', '', $t), 100) * 60 + ((int) substr($t, -2));
+                    $fmt = fn ($m) => sprintf('%02d:%02d', intdiv($m, 60) % 24, $m % 60);
+                    $ampm = fn ($t) => \Carbon\Carbon::createFromFormat('H:i', $t)->format('h:i A');
+                    $endChoices = [];
+                    for ($d = $meetingRules['min']; $d <= $meetingRules['max']; $d += $meetingRules['step']) {
+                        $endChoices[$fmt($toMin($startNow) + $d)] = $d;
+                    }
+                    $endNow = isset($endChoices[$endNow]) ? $endNow : array_key_first($endChoices);
+                @endphp
 
-                    <label>
-                        <span>Tanggal</span>
-                        <input type="date" name="date" value="{{ old('date') }}" required>
-                        @error('date')
-                            <small class="muted">{{ $message }}</small>
-                        @enderror
+                {{-- Kolom ini ikut terkirim lewat tombol "Simpan keputusan" (form="decision-form") --}}
+                <div class="meeting-form" id="meeting-fields" @if(old('approval_status', $status) === 'revision_required') hidden @endif>
+                    <p class="muted meeting-wide" style="margin:0">
+                        Isi lalu tekan <strong>Simpan keputusan</strong> dengan keputusan Approved.
+                        Kosongkan kalau tidak ingin menambah pertemuan.
+                    </p>
+
+                    <label class="meeting-wide">
+                        <span>Judul pertemuan</span>
+                        <span class="meeting-field">
+                            <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-6 8-6s8 2 8 6"/></svg>
+                            <input class="input" form="decision-form" type="text" name="title" maxlength="150" value="{{ old('title') }}" placeholder="Contoh: Diskusi proyek baru">
+                        </span>
+                        @error('title') <small class="meeting-error">{{ $message }}</small> @enderror
                     </label>
 
                     <label>
-                        <span>Jam</span>
-                        <input type="text" name="time" placeholder="09:00 - 11:00"
-                               value="{{ old('time') }}" required>
-                        @error('time')
-                            <small class="muted">{{ $message }}</small>
-                        @enderror
+                        <span>Tanggal</span>
+                        <span class="meeting-field">
+                            <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>
+                            <input class="input" form="decision-form" type="date" name="date" value="{{ old('date') }}" min="{{ now()->toDateString() }}">
+                        </span>
+                        @error('date') <small class="meeting-error">{{ $message }}</small> @enderror
                     </label>
 
                     <label>
                         <span>Lokasi</span>
-                        <input type="text" name="location" value="{{ old('location') }}" required>
-                        @error('location')
-                            <small class="muted">{{ $message }}</small>
-                        @enderror
+                        <span class="meeting-field">
+                            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s7-6.2 7-12a7 7 0 1 0-14 0c0 5.8 7 12 7 12z"/><circle cx="12" cy="9" r="2.5"/></svg>
+                            <select class="input js-dropdown" form="decision-form" name="location" aria-label="Lokasi">
+                                <option value="" @selected(!old('location'))>Pilih lokasi</option>
+                                @foreach($meetingRules['locations'] as $loc)
+                                    <option value="{{ $loc }}" @selected(old('location') === $loc)>{{ $loc }}</option>
+                                @endforeach
+                            </select>
+                        </span>
+                        @error('location') <small class="meeting-error">{{ $message }}</small> @enderror
                     </label>
 
-                    <button class="btn primary">Tambah Pertemuan</button>
-                </form>
+                    <div class="meeting-wide">
+                        <span class="meeting-label">Waktu</span>
+                        <div class="meeting-times">
+                            <label>
+                                <small>Mulai</small>
+                                <span class="meeting-field">
+                                    <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
+                                    <select class="input js-dropdown" form="decision-form" name="start_time" id="meeting-start" aria-label="Jam mulai">
+                                        @foreach($meetingRules['starts'] as $t)
+                                            <option value="{{ $t }}" @selected($t === $startNow)>{{ $ampm($t) }}</option>
+                                        @endforeach
+                                    </select>
+                                </span>
+                            </label>
+
+                            <label>
+                                <small>Sampai</small>
+                                <span class="meeting-field">
+                                    <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
+                                    <select class="input js-dropdown" form="decision-form" name="end_time" id="meeting-end" aria-label="Jam selesai">
+                                        @foreach($endChoices as $end => $d)
+                                            <option value="{{ $end }}" @selected($end === $endNow)>{{ $ampm($end) }}</option>
+                                        @endforeach
+                                    </select>
+                                </span>
+                            </label>
+                        </div>
+                        @error('start_time') <small class="meeting-error">{{ $message }}</small> @enderror
+                        @error('end_time') <small class="meeting-error">{{ $message }}</small> @enderror
+                        <small class="muted">Durasi 1 sampai 3 jam, tiap 30 menit.</small>
+                    </div>
+
+                </div>
+
+                <style>
+                    .meeting-form { display: grid; grid-template-columns: 1fr 1fr; gap: 18px 20px; margin-top: 18px; }
+                    .meeting-form .meeting-wide { grid-column: 1 / -1; }
+                    .meeting-form label > span:first-child,
+                    .meeting-form .meeting-label { display: block; font-size: 13px; font-weight: 700; margin-bottom: 8px; }
+                    .meeting-form .meeting-times { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+                    .meeting-form .meeting-times small { display: block; margin-bottom: 6px; color: #5b6b63; }
+                    .meeting-form .meeting-field { position: relative; display: block; }
+                    .meeting-form .meeting-field svg {
+                        position: absolute; left: 16px; top: 50%; transform: translateY(-50%);
+                        width: 20px; height: 20px; fill: none; stroke: #6b7f75; stroke-width: 1.8;
+                        stroke-linecap: round; stroke-linejoin: round; pointer-events: none;
+                    }
+                    .meeting-form .meeting-field .input { padding: 14px 16px 14px 48px; border-radius: 14px; font-size: 15px; }
+                    .meeting-form .meeting-error { display: block; margin-top: 6px; color: #b42318; }
+                    .meeting-form[hidden] { display: none; }
+                    @media (max-width: 700px) {
+                        .meeting-form, .meeting-form .meeting-times { grid-template-columns: 1fr; }
+                    }
+
+                    /* Dropdown buatan sendiri: daftar pendek yang bisa di-scroll */
+                    .dd-native { position: absolute; opacity: 0; pointer-events: none; width: 1px; height: 1px; }
+                    .dd-button {
+                        display: flex; align-items: center; justify-content: space-between; width: 100%;
+                        text-align: left; cursor: pointer; font-weight: 700; color: inherit;
+                    }
+                    .dd-button::after { content: ""; width: 8px; height: 8px; margin-left: 12px; border: solid #4b5d55; border-width: 0 2px 2px 0; transform: rotate(45deg) translateY(-3px); transition: transform .15s; }
+                    .dd-open .dd-button { border-color: #1f4d3a; box-shadow: 0 0 0 3px rgba(31, 77, 58, .12); }
+                    .dd-open .dd-button::after { transform: rotate(-135deg) translateY(-3px); }
+                    .dd-list {
+                        position: absolute; z-index: 30; left: 0; right: 0; top: calc(100% + 6px);
+                        max-height: 200px; overflow-y: auto; overscroll-behavior: contain;
+                        margin: 0; padding: 6px; list-style: none; background: white;
+                        border: 1px solid #ccd8d1; border-radius: 14px; box-shadow: 0 14px 30px rgba(20, 60, 43, .16);
+                    }
+                    .dd-list[hidden] { display: none; }
+                    .dd-button.dd-placeholder { color: #8a9a92; font-weight: 400; }
+                    .dd-invalid .dd-button { border-color: #b42318; box-shadow: 0 0 0 3px rgba(180, 35, 24, .12); }                    .dd-list li { padding: 9px 12px; border-radius: 9px; cursor: pointer; font-size: 14px; }
+                    .dd-list li:hover, .dd-list li.dd-active { background: #eef5f1; }
+                    .dd-list li[aria-selected="true"] { background: #1f4d3a; color: white; font-weight: 700; }
+                    .dd-list::-webkit-scrollbar { width: 8px; }
+                    .dd-list::-webkit-scrollbar-thumb { background: #c5d3cb; border-radius: 8px; }
+                </style>
+
+                <script>
+                    // Jam selesai hanya 1-3 jam setelah jam mulai, tiap 30 menit; durasi yang dipilih diingat saat jam mulai diganti
+                    (function () {
+                        const rules = @json($meetingRules);
+                        const start = document.getElementById('meeting-start');
+                        const end = document.getElementById('meeting-end');
+                        let duration = toMinDiff();
+
+                        const toMin = t => +t.slice(0, 2) * 60 + +t.slice(3, 5);
+                        const fmt = m => String(Math.floor(m / 60) % 24).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0');
+                        const ampm = t => {
+                            const h = +t.slice(0, 2);
+                            return String(h % 12 || 12).padStart(2, '0') + ':' + t.slice(3, 5) + (h < 12 ? ' AM' : ' PM');
+                        };
+
+                        function fillEnd(keepDuration) {
+                            const s = toMin(start.value);
+                            end.innerHTML = '';
+                            for (let d = rules.min; d <= rules.max; d += rules.step) {
+                                end.add(new Option(ampm(fmt(s + d)), fmt(s + d), false, d === keepDuration));
+                            }
+                        }
+
+                        // Ganti dropdown bawaan browser dengan daftar pendek yang bisa di-scroll.
+                        // <select> aslinya tetap ada (tersembunyi), jadi nilai form dan aturan di atas tidak berubah.
+                        document.querySelectorAll('.meeting-form select.js-dropdown').forEach(function (select) {
+                            const field = select.parentNode;
+                            const button = document.createElement('button');
+                            const list = document.createElement('ul');
+                            let active = -1;
+
+                            button.type = 'button';
+                            button.className = 'input dd-button';
+                            button.setAttribute('aria-haspopup', 'listbox');
+                            button.setAttribute('aria-label', select.getAttribute('aria-label') || '');
+                            list.className = 'dd-list';
+                            list.setAttribute('role', 'listbox');
+                            list.hidden = true;
+                            select.classList.add('dd-native');
+                            select.tabIndex = -1;
+                            field.append(button, list);
+
+                            function build() {
+                                list.innerHTML = '';
+                                Array.from(select.options).forEach(function (opt, i) {
+                                    const li = document.createElement('li');
+                                    li.dataset.index = i;
+                                    li.setAttribute('role', 'option');
+                                    li.textContent = opt.text;
+                                    li.setAttribute('aria-selected', opt.selected ? 'true' : 'false');
+                                    li.addEventListener('mousedown', e => e.preventDefault());
+                                    li.addEventListener('click', () => choose(i));
+                                    list.appendChild(li);
+                                });
+                                button.textContent = select.selectedOptions[0]?.text || '';
+                                button.classList.toggle('dd-placeholder', !select.value);
+                                if (select.value) field.classList.remove('dd-invalid');                            }
+
+                            function setActive(i) {
+                                const items = list.children;
+                                if (!items.length) return;
+                                active = Math.max(0, Math.min(items.length - 1, i));
+                                Array.from(items).forEach((li, n) => li.classList.toggle('dd-active', n === active));
+                                items[active].scrollIntoView({ block: 'nearest' });
+                            }
+
+                            function open() {
+                                document.querySelectorAll('.dd-open').forEach(el => el !== field && el.ddClose());
+                                list.hidden = false;
+                                field.classList.add('dd-open');
+                                button.setAttribute('aria-expanded', 'true');
+                                const items = Array.from(list.children);
+                                const i = Math.max(0, items.findIndex(li => +li.dataset.index === select.selectedIndex));
+                                setActive(i);
+                                list.scrollTop = Math.max(0, items[i].offsetTop - list.clientHeight / 2 + 18);
+                            }
+
+                            function close() {
+                                list.hidden = true;
+                                field.classList.remove('dd-open');
+                                button.setAttribute('aria-expanded', 'false');
+                            }
+
+                            function choose(i) {
+                                select.selectedIndex = i;
+                                select.dispatchEvent(new Event('change', { bubbles: true }));
+                                build();
+                                close();
+                                button.focus();
+                            }
+
+                            field.ddClose = close;
+
+                            // Kalau browser menolak isian: tandai merah dan buka daftarnya
+                            select.addEventListener('invalid', function (e) {
+                                e.preventDefault();
+                                field.classList.add('dd-invalid');
+                                button.focus();
+                                open();
+                            });                            button.addEventListener('click', () => list.hidden ? open() : close());
+                            button.addEventListener('keydown', function (e) {
+                                if (['ArrowDown', 'ArrowUp'].includes(e.key)) {
+                                    e.preventDefault();
+                                    if (list.hidden) return open();
+                                    setActive(active + (e.key === 'ArrowDown' ? 1 : -1));
+                                } else if ((e.key === 'Enter' || e.key === ' ') && !list.hidden) {
+                                    e.preventDefault();
+                                    choose(+list.children[active].dataset.index);
+                                } else if (e.key === 'Escape' || e.key === 'Tab') {
+                                    close();
+                                }
+                            });
+                            button.addEventListener('blur', close);
+
+                            // Pilihan "Sampai" dibuat ulang saat jam mulai/durasi berganti
+                            select.addEventListener('change', build);
+                            new MutationObserver(build).observe(select, { childList: true });
+                            build();
+                        });
+
+                        start.addEventListener('change', () => fillEnd(duration));
+                        end.addEventListener('change', () => { duration = toMinDiff(); });
+
+                        function toMinDiff() {
+                            const t = s => +s.slice(0, 2) * 60 + +s.slice(3, 5);
+                            return t(document.getElementById('meeting-end').value) - t(document.getElementById('meeting-start').value);
+                        }
+                    })();
+                </script>
             @endif
         </section>
+    @endif
+
+    {{-- KEPUTUSAN --}}
+    @if(in_array($role, ['super_admin', 'admin_pijar_suar']))
+        <form class="panel form-grid"
+              id="decision-form"
+              method="post"
+              action="{{ route('portal.submissions.decide', $item->id) }}">
+            @csrf
+            @method('PATCH')
+
+            <label>
+                <span>Keputusan</span>
+
+                <select name="approval_status" id="approval_status">
+                    <option value="approved"
+                        @selected(old('approval_status', $status) === 'approved')>
+                        Approved
+                    </option>
+
+                    <option value="revision_required"
+                        @selected(old('approval_status', $status) === 'revision_required')>
+                        Revision Required
+                    </option>
+                </select>
+
+                @error('approval_status')
+                    <small class="muted">{{ $message }}</small>
+                @enderror
+            </label>
+
+            <label class="wide">
+                <span>Catatan (wajib jika Revision Required)</span>
+
+                <textarea name="decision_note">{{ old('decision_note', $item->decision_note) }}</textarea>
+
+                @error('decision_note')
+                    <small class="muted">{{ $message }}</small>
+                @enderror
+            </label>
+
+            <button class="btn primary">Simpan keputusan</button>
+        </form>
     @endif
 
     {{-- EVALUASI PEMBELAJARAN (DOSEN) --}}
@@ -360,6 +590,11 @@
 
                 if (assignmentSection) {
                     assignmentSection.hidden = isRevision;
+                }
+
+                const meetingFields = document.getElementById('meeting-fields');
+                if (meetingFields) {
+                    meetingFields.hidden = isRevision;
                 }
             }
 

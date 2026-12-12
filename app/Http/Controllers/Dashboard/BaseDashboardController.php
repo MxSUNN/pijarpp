@@ -39,7 +39,10 @@ abstract class BaseDashboardController extends Controller
                 'Pengajuan'    => (clone $query)->count(),
                 'Disetujui'    => (clone $query)->where('approval_status', 'approved')->count(),
                 'Perlu revisi' => (clone $query)->where('approval_status', 'revision_required')->count(),
-                'Jadwal'       => DB::table('schedules')->count(),
+                'Jadwal'       => DB::table('schedules')
+                    ->join('submissions', 'submissions.id', '=', 'schedules.submission_id')
+                    ->where('submissions.approval_status', 'approved')
+                    ->count(),
             ],
         ];
     }

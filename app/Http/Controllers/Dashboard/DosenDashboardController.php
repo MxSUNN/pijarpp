@@ -16,7 +16,7 @@ class DosenDashboardController extends BaseDashboardController
             'upcomingSchedules' => DB::table('schedules')->orderBy('date')->limit(5)->get(),
             // Header: jadwal mengajar milik dosen ini mulai hari ini
             'mySchedules' => DB::table('schedules')
-                ->whereIn('submission_id', (clone $query)->select('id'))
+                ->whereIn('submission_id', (clone $query)->where('approval_status', 'approved')->select('id'))
                 ->whereDate('date', '>=', now()->toDateString())
                 ->count(),
             'charts' => [

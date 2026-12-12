@@ -114,10 +114,6 @@ Route::middleware('auth')->prefix('dashboard')->name('portal.')->group(function 
         ->middleware('role:super_admin,admin_pijar_suar,admin_kerma')
         ->name('submissions.practitioners.destroy');
 
-    Route::post('/pengajuan/{id}/jadwal', [PortalController::class, 'storeSchedule'])
-        ->middleware('role:super_admin,kaprodi')
-        ->name('submissions.schedules.store');
-
     Route::delete('/pengajuan/{id}/jadwal/{schedule}', [PortalController::class, 'destroySchedule'])
         ->middleware('role:super_admin,kaprodi')
         ->name('submissions.schedules.destroy');

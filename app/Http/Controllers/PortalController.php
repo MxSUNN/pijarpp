@@ -7,6 +7,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 use Illuminate\Support\Str;
 
 class PortalController extends Controller
@@ -15,6 +16,14 @@ class PortalController extends Controller
 
     private const DIRECTORY_TYPES = ['lecturers', 'practitioners', 'partners'];
     private const ADMIN_TYPES = ['users', 'master', 'audit', 'recap'];
+
+    // Aturan jam pertemuan: pilihan tiap 30 menit, durasi 1 sampai 3 jam
+    private const MEETING_STEP = 30;          // menit
+    private const MEETING_MIN = 60;           // menit
+    private const MEETING_MAX = 180;          // menit
+    private const MEETING_FIRST_START = '07:00';
+    private const MEETING_LAST_START = '14:00';
+    private const MEETING_LOCATIONS = ['Smart Class', 'A221', 'Multihall'];
     private const ROLES = ['super_admin', 'admin_pijar_suar', 'admin_kerma', 'kaprodi', 'dosen'];
 
     private const DIRECTORY_ROLES = [
@@ -63,7 +72,7 @@ class PortalController extends Controller
                 'Pengajuan' => (clone $q)->count(),
                 'Disetujui' => (clone $q)->where('approval_status', 'approved')->count(),
                 'Perlu revisi' => (clone $q)->where('approval_status', 'revision_required')->count(),
-                'Jadwal' => DB::table('schedules')->count(),
+                'Jadwal' => $this->approvedSchedules()->count(),
             ],
         ]);
     }
@@ -265,6 +274,15 @@ class PortalController extends Controller
             'assignedPartner' => $assignedPartner,
             'evaluatedLinks' => $evaluatedLinks,
 
+            // Aturan jam untuk dropdown pertemuan
+            'meetingRules' => [
+                'starts' => $this->meetingStartSlots(),
+                'step'   => self::MEETING_STEP,
+                'min'    => self::MEETING_MIN,
+                'max'    => self::MEETING_MAX,
+                'locations' => self::MEETING_LOCATIONS,
+            ],
+
             // Jadwal pertemuan milik pengajuan ini
             'schedules' => DB::table('schedules')
                 ->where('submission_id', $id)
@@ -302,15 +320,32 @@ class PortalController extends Controller
             ],
         ]);
 
-        DB::table('submissions')
-            ->where('id', $id)
-            ->update($data + [
-                'decided_by' => $request->user()->id,
-                'decided_at' => now(),
-                'updated_at' => now(),
-            ]);
+        $submission = DB::table('submissions')->find($id);
+        abort_unless($submission, 404);
 
-        return back()->with('success', 'Keputusan tersimpan.');
+        // Pertemuan (opsional) ikut disimpan lewat tombol yang sama, hanya kalau keputusannya Approved
+        $meeting = $data['approval_status'] === 'approved'
+            ? $this->meetingFromRequest($request, $submission)
+            : null;
+
+        DB::transaction(function () use ($id, $data, $request, $meeting) {
+            DB::table('submissions')
+                ->where('id', $id)
+                ->update($data + [
+                    'decided_by' => $request->user()->id,
+                    'decided_at' => now(),
+                    'updated_at' => now(),
+                ]);
+
+            if ($meeting) {
+                DB::table('schedules')->insert($meeting);
+            }
+        });
+
+        return back()->with(
+            'success',
+            $meeting ? 'Keputusan dan pertemuan tersimpan.' : 'Keputusan tersimpan.'
+        );
     }
 
         public function assign(Request $request, int $id)
@@ -405,50 +440,87 @@ class PortalController extends Controller
         return back()->with('success', 'Praktisi dihapus dari pengajuan.');
     }
 
-        public function storeSchedule(Request $request, int $id)
+    /**
+     * Data pertemuan dari form keputusan, sudah divalidasi dan siap disimpan.
+     * Null kalau kolom pertemuan tidak diisi. Gagal validasi melempar ValidationException
+     * (otomatis kembali ke halaman dengan pesan error).
+     */
+    private function meetingFromRequest(Request $request, object $submission): ?array
     {
-        // scopedByRole memastikan kaprodi hanya bisa mengubah pengajuan prodinya
-        $submission = $this->scopedByRole(DB::table('submissions'), $request)
-            ->where('id', $id)
-            ->first();
-
-        abort_unless($submission, 404);
-        abort_unless(
-            $submission->approval_status === 'approved',
-            422,
-            'Jadwal hanya bisa dibuat setelah pengajuan disetujui.'
-        );
-
-        $data = $request->validate([
-            'date' => ['required', 'date'],
-            'time' => ['required', 'string', 'max:50'],
-            'location' => ['required', 'string', 'max:255'],
-        ]);
-
-        // Aturan SOP PIJAR: satu MK maksimal 7 pertemuan praktisi
-        if ($submission->program_type === 'PIJAR') {
-            $count = DB::table('schedules')->where('submission_id', $id)->count();
-
-            if ($count >= 7) {
-                return back()->withErrors([
-                    'date' => 'Satu MK PIJAR maksimal 7 pertemuan praktisi.',
-                ]);
-            }
+        if (!$request->filled('date') && !$request->filled('location') && !$request->filled('title')) {
+            return null;
         }
 
-        DB::table('schedules')->insert([
-            'submission_id' => $id,
-            'course_name' => $submission->course_name,
-            'study_program' => $submission->study_program,
-            'date' => $data['date'],
-            'time' => $data['time'],
-            'location' => $data['location'],
-            'is_published' => true,
-            'created_at' => now(),
-            'updated_at' => now(),
+        $data = $request->validate([
+            'title'      => ['nullable', 'string', 'max:150'],
+            'date'       => ['required', 'date_format:Y-m-d', 'after_or_equal:today'],
+            'start_time' => ['required', Rule::in($this->meetingStartSlots())],
+            'end_time'   => ['required', 'date_format:H:i'],
+            'location'   => ['required', Rule::in(self::MEETING_LOCATIONS)],
+        ], [
+            'date.required'       => 'Isi tanggal pertemuan, atau kosongkan semua kolom pertemuan.',
+            'date.after_or_equal' => 'Tanggal pertemuan tidak boleh sebelum hari ini.',
+            'start_time.in'       => 'Pilih jam mulai dari daftar.',
+            'location.required'   => 'Pilih lokasi pertemuan.',
+            'location.in'         => 'Pilih lokasi dari daftar.',
         ]);
 
-        return back()->with('success', 'Pertemuan ditambahkan.');
+        // Durasi harus 1 sampai 3 jam, kelipatan 30 menit
+        $durasi = $this->minutes($data['end_time']) - $this->minutes($data['start_time']);
+
+        if ($durasi < self::MEETING_MIN || $durasi > self::MEETING_MAX || $durasi % self::MEETING_STEP !== 0) {
+            throw ValidationException::withMessages([
+                'end_time' => 'Jam selesai harus 1 sampai 3 jam setelah jam mulai, tiap 30 menit.',
+            ]);
+        }
+
+        // Tidak boleh bentrok: pertemuan lain di pengajuan ini pada jam yang beririsan,
+        // atau pengajuan lain yang disetujui di ruangan yang sama pada jam yang beririsan
+        $bentrok = DB::table('schedules')
+            ->join('submissions', 'submissions.id', '=', 'schedules.submission_id')
+            ->whereDate('schedules.date', $data['date'])
+            ->where(function ($q) use ($submission, $data) {
+                $q->where('schedules.submission_id', $submission->id)
+                    ->orWhere(function ($q) use ($data) {
+                        $q->where('submissions.approval_status', 'approved')
+                            ->where('schedules.location', $data['location']);
+                    });
+            })
+            ->get(['schedules.time', 'schedules.location', 'submissions.course_name'])
+            ->first(function ($s) use ($data) {
+                $range = $this->timeRange($s->time);
+
+                return $range && $data['start_time'] < $range[1] && $range[0] < $data['end_time'];
+            });
+
+        if ($bentrok) {
+            throw ValidationException::withMessages([
+                'date' => "Bentrok dengan {$bentrok->course_name} ({$bentrok->time}, {$bentrok->location}).",
+            ]);
+        }
+
+        // Aturan SOP PIJAR: satu MK maksimal 7 pertemuan praktisi
+        if ($submission->program_type === 'PIJAR'
+            && DB::table('schedules')->where('submission_id', $submission->id)->count() >= 7) {
+            throw ValidationException::withMessages([
+                'date' => 'Satu MK PIJAR maksimal 7 pertemuan praktisi.',
+            ]);
+        }
+
+        $title = trim(preg_replace('/\s+/', ' ', (string) ($data['title'] ?? '')));
+
+        return [
+            'submission_id' => $submission->id,
+            'title'         => $title !== '' ? $title : null,
+            'course_name'   => $submission->course_name,
+            'study_program' => $submission->study_program,
+            'date'          => $data['date'],
+            'time'          => $data['start_time'] . '–' . $data['end_time'],
+            'location'      => $data['location'],
+            'is_published'  => true,
+            'created_at'    => now(),
+            'updated_at'    => now(),
+        ];
     }
 
     public function destroySchedule(Request $request, int $id, int $schedule)
@@ -770,11 +842,114 @@ class PortalController extends Controller
      | Jadwal
      * ------------------------------------------------------------------ */
 
-    public function schedules()
+    public function schedules(Request $request)
     {
+        $user = $request->user();
+
+        $items = $this->approvedSchedules()
+            ->leftJoin('lecturers', 'lecturers.id', '=', 'submissions.lecturer_id')
+            ->select(
+                'schedules.id',
+                'schedules.submission_id',
+                'schedules.title',
+                'schedules.date',
+                'schedules.time',
+                'schedules.location',
+                'submissions.code as submission_code',
+                'submissions.program_type',
+                'submissions.course_name',
+                'submissions.study_program',
+                'submissions.lecturer_id',
+                'lecturers.name as lecturer_name'
+            )
+            ->orderBy('schedules.date')
+            ->orderBy('schedules.time')
+            ->get();
+
+        $practitioners = DB::table('submission_practitioner')
+            ->join('practitioners', 'practitioners.id', '=', 'submission_practitioner.practitioner_id')
+            ->whereIn('submission_practitioner.submission_id', $items->pluck('submission_id')->unique())
+            ->orderBy('practitioners.name')
+            ->get(['submission_practitioner.submission_id', 'practitioners.name'])
+            ->groupBy('submission_id');
+
+        // Tautan ke pengajuan hanya untuk yang boleh membukanya (sama dengan aturan scopedByRole)
+        $items->each(function ($s) use ($user, $practitioners) {
+            $s->practitioner_names = ($practitioners[$s->submission_id] ?? collect())->pluck('name')->unique()->values()->all();
+            $range = $this->timeRange($s->time);
+            $s->duration = $range ? $this->minutes($range[1]) - $this->minutes($range[0]) : null;
+            // Tanda TERDEKAT: hari ini sampai 3 hari ke depan
+            $s->days_left = (int) now()->startOfDay()->diffInDays(\Carbon\Carbon::parse($s->date)->startOfDay(), false);
+            $s->can_open = match ($user->role) {
+                'kaprodi' => $s->study_program === $user->study_program,
+                'dosen'   => (int) $s->lecturer_id === (int) $user->lecturer_id,
+                default   => true,
+            };
+        });
+
+        $today = now()->toDateString();
+
+        // Pilihan rentang di kanan atas (minggu dihitung Senin sampai Minggu)
+        $ranges = [
+            'semua'       => ['Semua', null, null],
+            'minggu-ini'  => ['Minggu ini', now()->startOfWeek()->toDateString(), now()->endOfWeek()->toDateString()],
+            'minggu-depan' => ['Minggu depan', now()->addWeek()->startOfWeek()->toDateString(), now()->addWeek()->endOfWeek()->toDateString()],
+            'bulan-depan' => ['Bulan depan', now()->startOfMonth()->addMonthNoOverflow()->toDateString(), now()->startOfMonth()->addMonthNoOverflow()->endOfMonth()->toDateString()],
+        ];
+        $range = array_key_exists($request->query('rentang'), $ranges) ? $request->query('rentang') : 'semua';
+        [, $from, $to] = $ranges[$range];
+
+        if ($from) {
+            $items = $items->filter(fn ($s) => $s->date >= $from && $s->date <= $to)->values();
+        }
+
         return view('portal.schedules', [
-            'items' => DB::table('schedules')->orderBy('date')->get(),
+            'upcoming' => $items->filter(fn ($s) => $s->date >= $today)->values(),
+            'past'     => $items->filter(fn ($s) => $s->date < $today)->sortByDesc('date')->values(),
+            'ranges'   => array_map(fn ($r) => $r[0], $ranges),
+            'range'    => $range,
+            'period'   => $from ? [$from, $to] : null,
         ]);
+    }
+
+    /**
+     * Jadwal yang resmi: hanya milik pengajuan yang sudah disetujui super admin.
+     * Kalau pengajuan diubah ke revisi, jadwalnya otomatis tidak tampil.
+     */
+    private function approvedSchedules()
+    {
+        return DB::table('schedules')
+            ->join('submissions', 'submissions.id', '=', 'schedules.submission_id')
+            ->where('submissions.approval_status', 'approved');
+    }
+
+    /** Pilihan jam mulai pertemuan: 07:00, 07:30, ... 14:00 */
+    private function meetingStartSlots(): array
+    {
+        $slots = [];
+
+        for ($m = $this->minutes(self::MEETING_FIRST_START); $m <= $this->minutes(self::MEETING_LAST_START); $m += self::MEETING_STEP) {
+            $slots[] = sprintf('%02d:%02d', intdiv($m, 60), $m % 60);
+        }
+
+        return $slots;
+    }
+
+    private function minutes(string $hhmm): int
+    {
+        [$h, $m] = array_map('intval', explode(':', $hhmm) + [1 => 0]);
+
+        return $h * 60 + $m;
+    }
+
+    /** "09:00–11:30" / "09.00 - 11.30" menjadi ['09:00', '11:30'], atau null kalau tidak terbaca. */
+    private function timeRange(?string $time): ?array
+    {
+        if (!preg_match('/(\d{1,2})[.:](\d{2})\s*[-–]\s*(\d{1,2})[.:](\d{2})/u', (string) $time, $m)) {
+            return null;
+        }
+
+        return [sprintf('%02d:%s', $m[1], $m[2]), sprintf('%02d:%s', $m[3], $m[4])];
     }
 
     /* ------------------------------------------------------------------
