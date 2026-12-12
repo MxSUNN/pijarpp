@@ -223,3 +223,58 @@ if (bisaHover && !kurangiGerak) {
         });
     });
 }
+
+/* Keping kaca langsung meluncur ke menu yang diklik */
+const sidebarEl = document.querySelector('.sidebar');
+
+const bersihkanPindah = () => {
+    document.body.classList.remove('is-leaving');
+    document.querySelector('.nav-pill')?.remove();
+    sidebarEl?.querySelectorAll('.pill-pergi, .pill-tujuan')
+        .forEach((el) => el.classList.remove('pill-pergi', 'pill-tujuan'));
+};
+
+sidebarEl?.querySelectorAll('.nav a').forEach((link) => {
+    link.addEventListener('click', (event) => {
+        // Ctrl/Shift/klik tengah membuka tab baru, jadi tidak perlu animasi
+        if (event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) {
+            return;
+        }
+
+        bersihkanPindah();
+        document.body.classList.add('is-leaving');
+
+        const asal = sidebarEl.querySelector('.nav a.active');
+
+        if (!asal || asal === link || !asal.offsetHeight || window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+            return;
+        }
+
+        const posisi = (el) => {
+            const m = el.getBoundingClientRect();
+            const s = sidebarEl.getBoundingClientRect();
+
+            return {
+                left: `${m.left - s.left}px`,
+                top: `${m.top - s.top + sidebarEl.scrollTop}px`,
+                width: `${m.width}px`,
+                height: `${m.height}px`,
+            };
+        };
+
+        const dari = posisi(asal);
+        const ke = posisi(link);
+        const keping = document.createElement('span');
+
+        keping.className = 'nav-pill';
+        keping.setAttribute('aria-hidden', 'true');
+        sidebarEl.appendChild(keping);
+        asal.classList.add('pill-pergi');
+        link.classList.add('pill-tujuan');
+
+        keping.animate([dari, ke], { duration: 220, easing: 'ease-out', fill: 'forwards' });
+    });
+});
+
+// Saat kembali lewat tombol Back, kembalikan tampilan semula
+window.addEventListener('pageshow', bersihkanPindah);
