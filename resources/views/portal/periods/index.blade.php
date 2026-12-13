@@ -73,7 +73,7 @@
                                             <button
                                                 class="btn secondary"
                                                 type="submit"
-                                                onclick="return confirm({{ Js::from('Jadikan ' . $p->label . ' sebagai periode aktif?') }})"
+                                                data-confirm="{{ 'Jadikan ' . $p->label . ' sebagai periode aktif?' }}"
                                             >
                                                 Jadikan Aktif
                                             </button>
@@ -87,7 +87,7 @@
                                             <button
                                                 class="btn secondary"
                                                 type="submit"
-                                                onclick="return confirm({{ Js::from('Masukkan ' . $withoutPeriod . ' pengajuan lama ke ' . $p->label . '?') }})"
+                                                data-confirm="{{ 'Masukkan ' . $withoutPeriod . ' pengajuan lama ke ' . $p->label . '?' }}"
                                             >
                                                 Masukkan pengajuan lama ({{ $withoutPeriod }})
                                             </button>
@@ -147,7 +147,7 @@
                                             class="btn"
                                             type="submit"
                                             style="background:#fdecea;color:#b42318"
-                                            onclick="return confirm({{ Js::from('Hapus periode ' . $p->label . '? Tindakan ini tidak bisa dibatalkan.') }})"
+                                            data-confirm="{{ 'Hapus periode ' . $p->label . '? Tindakan ini tidak bisa dibatalkan.' }}"
                                         >
                                             Hapus
                                         </button>

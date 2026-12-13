@@ -129,7 +129,7 @@
                                         <button
                                             class="btn secondary"
                                             type="submit"
-                                            onclick="return confirm('Yakin ubah status data ini?')"
+                                            data-confirm="Yakin ubah status data ini?"
                                         >
                                             {{ $x->is_active ? 'Nonaktifkan' : 'Aktifkan' }}
                                         </button>
@@ -147,7 +147,7 @@
                                                 type="submit"
                                                 style="background:#fdecea;color:#b42318"
                                                 aria-label="Delete dosen {{ $x->name }}"
-                                                onclick="return confirm({{ Js::from('Hapus permanen dosen ' . $x->name . ' (' . ($x->contact ?? '-') . ')? Tindakan ini tidak bisa dibatalkan.') }})"
+                                                data-confirm="{{ 'Hapus permanen dosen ' . $x->name . ' (' . ($x->contact ?? '-') . ')? Tindakan ini tidak bisa dibatalkan.' }}"
                                             >
                                                 DELETE
                                             </button>

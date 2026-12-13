@@ -153,7 +153,7 @@
                     @csrf
                     <button class="btn primary"
                             type="submit"
-                            onclick="return confirm('Simpan data ini ke sistem?')">
+                            data-confirm="Simpan data ini ke sistem?">
                         Konfirmasi dan simpan
                     </button>
                 </form>
