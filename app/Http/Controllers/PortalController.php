@@ -51,10 +51,9 @@ class PortalController extends Controller
             'contact' => 'Kontak',
         ],
         'partners' => [
-            'name' => 'Nama',
+            'name' => 'Nama Mitra',
             'institution' => 'Institusi',
-            'industry' => 'Industri',
-            'contact_name' => 'Nama kontak',
+            'competencies' => 'Kompetensi Industri',
             'contact' => 'Kontak',
         ],
         'study_programs' => [
