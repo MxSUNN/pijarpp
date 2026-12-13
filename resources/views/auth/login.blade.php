@@ -77,9 +77,6 @@
                 Masuk
             </button>
 
-            <p class="muted" style="font-size:12px;margin-top:18px">
-                Demo: superadmin@pijar.demo / Demo123!
-            </p>
 
         </form>
 
