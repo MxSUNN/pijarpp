@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\AcademicPeriodController;
 use App\Http\Controllers\AuthController;
+use App\Http\Controllers\CourseController;
 use App\Http\Controllers\Dashboard\AdminKermaDashboardController;
 use App\Http\Controllers\Dashboard\AdminPijarSuarDashboardController;
 use App\Http\Controllers\Dashboard\DashboardRedirectController;
@@ -156,6 +157,15 @@ Route::middleware('auth')->prefix('dashboard')->name('portal.')->group(function 
     Route::delete('/data/{type}/{id}', [PortalController::class, 'destroyDirectory'])
         ->middleware('role:super_admin')
         ->name('directory.destroy');
+
+    // Data Mata Kuliah (tambah/ubah/hapus satu per satu, selain lewat Impor)
+    Route::middleware('role:super_admin,admin_pijar_suar')->group(function () {
+        Route::get('/mata-kuliah', [CourseController::class, 'index'])->name('courses.index');
+        Route::post('/mata-kuliah', [CourseController::class, 'store'])->name('courses.store');
+        Route::get('/mata-kuliah/{id}/edit', [CourseController::class, 'edit'])->name('courses.edit');
+        Route::put('/mata-kuliah/{id}', [CourseController::class, 'update'])->name('courses.update');
+        Route::delete('/mata-kuliah/{id}', [CourseController::class, 'destroy'])->name('courses.destroy');
+    });
 
     // Jadwal
     Route::get('/jadwal', [PortalController::class, 'schedules'])

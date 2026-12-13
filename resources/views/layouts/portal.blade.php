@@ -37,6 +37,7 @@
                 $urlPractitioners = route('portal.directory', 'practitioners');
                 $urlPartners = route('portal.directory', 'partners');
                 $urlStudyPrograms = route('portal.directory', 'study_programs');
+                $urlCourses = route('portal.courses.index');
                 $urlUsers = route('portal.administration', 'users');
                 $urlRecap = route('portal.administration', 'recap');
 
@@ -75,7 +76,7 @@
                     $urlPractitioners,
                     $urlPartners,
                     $urlStudyPrograms
-                ], true);
+                ], true) || request()->routeIs('portal.courses*');
             @endphp
 
             <nav class="nav">
@@ -198,6 +199,13 @@
                                     href="{{ $urlStudyPrograms }}"
                                 >
                                     Data Program Studi
+                                </a>
+
+                                <a
+                                    class="{{ request()->routeIs('portal.courses*') ? 'active' : '' }}"
+                                    href="{{ $urlCourses }}"
+                                >
+                                    Data Mata Kuliah
                                 </a>
                             @endif
 
