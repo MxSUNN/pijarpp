@@ -205,13 +205,7 @@
                     </a>
                 @endif
 
-                {{-- PANDUAN --}}
-                <a
-                    class="{{ request()->routeIs('portal.documents*') ? 'active' : '' }}"
-                    href="{{ route('portal.documents') }}"
-                >
-                    Panduan
-                </a>
+                
 
                 {{-- SUPER ADMIN --}}
                 @if($role === 'super_admin')
@@ -235,6 +229,14 @@
                         href="{{ route('portal.administration', 'audit') }}"
                     >
                         Audit Log
+                    </a>
+
+                {{-- PANDUAN --}}
+                    <a
+                        class="{{ request()->routeIs('portal.documents*') ? 'active' : '' }}"
+                        href="{{ route('portal.documents') }}"
+                    >
+                        Panduan
                     </a>
 
                 @endif
