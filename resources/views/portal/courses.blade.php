@@ -55,7 +55,7 @@
                                             class="btn"
                                             type="submit"
                                             style="background:#fdecea;color:#b42318"
-                                            data-confirm="{{ 'Hapus mata kuliah ' . $c->course_name . ' (' . $c->course_code . ')? Tindakan ini tidak bisa dibatalkan.' }}"
+                                            onclick="return confirm({{ Js::from('Hapus mata kuliah ' . $c->course_name . ' (' . $c->course_code . ')? Tindakan ini tidak bisa dibatalkan.') }})"
                                         >Hapus</button>
                                     </form>
                                 </div>

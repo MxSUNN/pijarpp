@@ -95,11 +95,11 @@
 
                                 @if(in_array($role, ['super_admin', 'admin_pijar_suar', 'admin_kerma']))
                                     <form method="post"
-                                        action="{{ route('portal.submissions.practitioners.destroy', [$item->id, $p->link_id]) }}">
+                                          action="{{ route('portal.submissions.practitioners.destroy', [$item->id, $p->link_id]) }}"
+                                          onsubmit="return confirm('Hapus praktisi ini dari pengajuan?')">
                                         @csrf
                                         @method('DELETE')
-                                        <button class="btn" style="padding:2px 8px"
-                                                data-confirm="Hapus praktisi ini dari pengajuan?">Hapus</button>
+                                        <button class="btn" style="padding:2px 8px">Hapus</button>
                                     </form>
                                 @endif
                             </div>
@@ -229,11 +229,11 @@
 
                     @if(in_array($role, ['super_admin', 'kaprodi']))
                         <form method="post"
-                            action="{{ route('portal.submissions.schedules.destroy', [$item->id, $s->id]) }}">
+                              action="{{ route('portal.submissions.schedules.destroy', [$item->id, $s->id]) }}"
+                              onsubmit="return confirm('Hapus pertemuan ini?')">
                             @csrf
                             @method('DELETE')
-                            <button class="btn" style="padding:2px 8px"
-                                data-confirm="Hapus pertemuan ini?">Hapus</button>
+                            <button class="btn" style="padding:2px 8px">Hapus</button>
                         </form>
                     @endif
                 </div>
