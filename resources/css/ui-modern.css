@@ -50,3 +50,19 @@
 .md-foot{display:flex;justify-content:space-between;margin-top:12px;padding-top:10px;border-top:1px solid var(--md-border)}
 .md-foot button{font:inherit;font-weight:600;border:0;background:none;color:var(--md-accent);padding:6px 10px;border-radius:8px;cursor:pointer}
 .md-foot button:hover{background:var(--md-accent-soft)}
+
+/* ---------- Checkbox ---------- */
+input[type=checkbox]:not([data-native]){
+  -webkit-appearance:none;appearance:none;box-sizing:border-box!important;flex:none!important;align-self:center;width:20px!important;height:20px!important;min-width:20px!important;min-height:20px!important;max-height:20px!important;margin:0 8px 0 0;padding:0!important;vertical-align:-5px;cursor:pointer;
+  border:1.5px solid #b5c6ba;border-radius:7px;background:#fff center/14px no-repeat;
+  transition:background-color .15s,border-color .15s,box-shadow .15s,transform .12s;
+}
+input[type=checkbox]:not([data-native]):hover{border-color:var(--md-accent);box-shadow:0 0 0 4px rgba(59,107,71,.10)}
+input[type=checkbox]:not([data-native]):active{transform:scale(.9)}
+input[type=checkbox]:not([data-native]):focus-visible{outline:2px solid var(--md-accent);outline-offset:2px}
+input[type=checkbox]:not([data-native]):checked,
+input[type=checkbox]:not([data-native]):indeterminate{border-color:var(--md-accent);background-color:var(--md-accent)}
+input[type=checkbox]:not([data-native]):checked{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='3.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12.5l4.5 4.5L19 7.5'/%3E%3C/svg%3E")}
+input[type=checkbox]:not([data-native]):indeterminate{background-image:linear-gradient(#fff,#fff);background-size:10px 2.5px}
+input[type=checkbox]:not([data-native]):disabled{opacity:.45;cursor:not-allowed}
+@media (forced-colors:active){input[type=checkbox]:not([data-native]){-webkit-appearance:auto;appearance:auto}}
