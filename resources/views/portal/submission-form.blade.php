@@ -45,6 +45,49 @@
             >
         </label>
 
+        {{-- PERIODE AKADEMIK --}}
+        <label>
+            <span>Periode akademik</span>
+            <select class="input" name="academic_period_id" required>
+                <option value="">-- Pilih Periode --</option>
+
+                @foreach($periods as $p)
+                    <option
+                        value="{{ $p->id }}"
+                        @selected((string) old('academic_period_id', $activePeriodId) === (string) $p->id)
+                    >
+                        {{ $p->label }}{{ $p->is_active ? ' (aktif)' : '' }}
+                    </option>
+                @endforeach
+            </select>
+
+            @if($periods->isEmpty())
+                <small class="error">Belum ada periode akademik. Hubungi super admin untuk menambahkannya.</small>
+            @endif
+
+            @error('academic_period_id')
+                <small class="error">{{ $message }}</small>
+            @enderror
+        </label>
+
+        {{-- SEMESTER MAHASISWA --}}
+        <label>
+            <span>Semester mahasiswa</span>
+            <select class="input" name="class_semester" required>
+                <option value="">-- Pilih Semester --</option>
+
+                @for($i = 1; $i <= 8; $i++)
+                    <option value="{{ $i }}" @selected((string) old('class_semester') === (string) $i)>
+                        Semester {{ $i }}
+                    </option>
+                @endfor
+            </select>
+
+            @error('class_semester')
+                <small class="error">{{ $message }}</small>
+            @enderror
+        </label>
+
         {{-- COURSE DROPDOWN --}}
         <label class="wide">
             <span>Mata kuliah</span>

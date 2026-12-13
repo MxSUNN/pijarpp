@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Http\Controllers\Concerns\ScopesByRole;
+use App\Models\AcademicPeriod;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
@@ -89,6 +90,13 @@ class PortalController extends Controller
             $baseQuery->where('approval_status', 'approved');
         }
 
+        // Filter periode akademik (bawaan: semua periode)
+        $periodId = AcademicPeriod::resolveFilter($request->query('period'), false);
+
+        if ($periodId) {
+            $baseQuery->where('academic_period_id', $periodId);
+        }
+
         // Menghitung total pengajuan dan jumlah setiap status
         $counts = [
             'total' => (clone $baseQuery)->count(),
@@ -138,6 +146,8 @@ class PortalController extends Controller
                 ->withQueryString(),
 
             'counts' => $counts,
+            'periods' => AcademicPeriod::options(),
+            'periodId' => $periodId,
         ]);
     }
 
@@ -167,6 +177,10 @@ class PortalController extends Controller
 
             'courseLecturers' => $courseLecturers,
             'lecturerCourses' => $lecturerCourses,
+
+            // Periode akademik; bawaannya periode yang sedang aktif
+            'periods' => AcademicPeriod::options(),
+            'activePeriodId' => AcademicPeriod::active()?->id,
         ]);
     }
 
@@ -179,6 +193,14 @@ class PortalController extends Controller
                 'required',
                 Rule::in(['PIJAR', 'SUAR']),
             ],
+
+            'academic_period_id' => [
+                'required',
+                'integer',
+                Rule::exists('academic_periods', 'id'),
+            ],
+
+            'class_semester' => ['required', 'integer', 'between:1,8'],
 
             'course_id' => [
                 'required',
@@ -846,7 +868,11 @@ class PortalController extends Controller
     {
         $user = $request->user();
 
+        // Filter periode akademik (bawaan: semua periode)
+        $periodId = AcademicPeriod::resolveFilter($request->query('period'), false);
+
         $items = $this->approvedSchedules()
+            ->when($periodId, fn ($q) => $q->where('submissions.academic_period_id', $periodId))
             ->leftJoin('lecturers', 'lecturers.id', '=', 'submissions.lecturer_id')
             ->select(
                 'schedules.id',
@@ -909,6 +935,8 @@ class PortalController extends Controller
             'ranges'   => array_map(fn ($r) => $r[0], $ranges),
             'range'    => $range,
             'period'   => $from ? [$from, $to] : null,
+            'periodOptions' => AcademicPeriod::options(),
+            'periodId' => $periodId,
         ]);
     }
 

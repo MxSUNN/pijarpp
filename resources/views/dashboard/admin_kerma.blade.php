@@ -16,6 +16,8 @@
         'metricNote'  => 'pengajuan disetujui menunggu mitra',
     ])
 
+    @include('dashboard.partials.period-filter')
+
     <div class="grid stats">
         @foreach ($stats as $label => $value)
             <article class="card">

@@ -7,12 +7,25 @@
     <p class="eyebrow">Laporan</p>
     <h1 class="title">Laporan Pelaksanaan Kelas</h1>
 
+    <form class="toolbar" method="get" action="{{ route('portal.reports.index') }}">
+        <select name="period" onchange="this.form.submit()" aria-label="Filter periode">
+            <option value="all" @selected(!$periodId)>Semua periode</option>
+
+            @foreach($periods as $p)
+                <option value="{{ $p->id }}" @selected($periodId === $p->id)>
+                    {{ $p->label }}{{ $p->is_active ? ' (aktif)' : '' }}
+                </option>
+            @endforeach
+        </select>
+    </form>
+
     <section class="panel" style="overflow-x:auto;">
         <table style="width:100%; border-collapse:collapse;">
             <thead>
                 <tr style="text-align:left; border-bottom:1px solid #e5e7eb;">
                     <th style="padding:8px;">Kode</th>
                     <th style="padding:8px;">Mata kuliah</th>
+                    <th style="padding:8px;">Periode</th>
                     <th style="padding:8px;">Dosen</th>
                     <th style="padding:8px;">Pertemuan terlaksana</th>
                     <th style="padding:8px;">Evaluasi praktisi</th>
@@ -27,6 +40,12 @@
                         <td style="padding:8px;">
                             {{ $i->course_name }}<br>
                             <small class="muted">{{ $i->study_program }}</small>
+                        </td>
+                        <td style="padding:8px;">
+                            {{ \App\Models\AcademicPeriod::labels()[$i->academic_period_id ?? 0] ?? '—' }}
+                            @if(!empty($i->class_semester))
+                                <br><small class="muted">Semester {{ $i->class_semester }}</small>
+                            @endif
                         </td>
                         <td style="padding:8px;">{{ $i->lecturer_name }}</td>
                         <td style="padding:8px;">
@@ -44,8 +63,8 @@
                     </tr>
                 @empty
                     <tr>
-                        <td colspan="7" style="padding:16px;" class="muted">
-                            Belum ada kelas yang disetujui.
+                        <td colspan="8" style="padding:16px;" class="muted">
+                            Belum ada kelas yang disetujui{{ $periodId ? ' pada periode ini' : '' }}.
                         </td>
                     </tr>
                 @endforelse

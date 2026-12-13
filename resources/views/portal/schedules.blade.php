@@ -21,6 +21,22 @@
         Jadwal pertemuan praktisi dari pengajuan yang sudah disetujui super admin.
     </p>
 
+    <form method="get" class="toolbar" style="margin:0 0 12px">
+        @if($range !== 'semua')
+            <input type="hidden" name="rentang" value="{{ $range }}">
+        @endif
+
+        <select name="period" onchange="this.form.submit()" aria-label="Filter periode">
+            <option value="all" @selected(!$periodId)>Semua periode</option>
+
+            @foreach($periodOptions as $p)
+                <option value="{{ $p->id }}" @selected($periodId === $p->id)>
+                    {{ $p->label }}{{ $p->is_active ? ' (aktif)' : '' }}
+                </option>
+            @endforeach
+        </select>
+    </form>
+
     <div class="agenda-head">
         <div>
             <h2>Agenda mendatang</h2>
@@ -36,7 +52,7 @@
 
         <nav class="agenda-tabs" aria-label="Pilih rentang tanggal">
             @foreach($ranges as $key => $label)
-                <a href="{{ route('portal.schedules', $key === 'semua' ? [] : ['rentang' => $key]) }}"
+                <a href="{{ route('portal.schedules', array_filter(['rentang' => $key === 'semua' ? null : $key, 'period' => $periodId])) }}"
                    @class(['active' => $range === $key])
                    @if($range === $key) aria-current="page" @endif>{{ $label }}</a>
             @endforeach

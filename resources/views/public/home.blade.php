@@ -46,7 +46,7 @@
 
                 <div class="hub-actions">
                     @auth
-                        <a class="hub-btn" href="{{ route('portal.dashboard') }}">Buka Portal</a>
+                        <a class="hub-btn" href="{{ route('portal.dashboard') }}">Masuk</a>
                     @else
                         <a class="hub-btn" href="{{ route('login') }}">Masuk</a>
                     @endauth

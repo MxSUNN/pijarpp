@@ -38,6 +38,16 @@
             </option>
         </select>
 
+        <select name="period" onchange="this.form.submit()" aria-label="Filter periode">
+            <option value="all" @selected(!$periodId)>Semua periode</option>
+
+            @foreach($periods as $p)
+                <option value="{{ $p->id }}" @selected($periodId === $p->id)>
+                    {{ $p->label }}{{ $p->is_active ? ' (aktif)' : '' }}
+                </option>
+            @endforeach
+        </select>
+
         <select name="per_page" onchange="this.form.submit()">
             <option value="5" @selected(request('per_page', 10) == 5)>
                 5 per halaman

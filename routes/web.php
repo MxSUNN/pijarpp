@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\AcademicPeriodController;
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\Dashboard\AdminKermaDashboardController;
 use App\Http\Controllers\Dashboard\AdminPijarSuarDashboardController;
@@ -206,6 +207,16 @@ Route::middleware('auth')->prefix('dashboard')->name('portal.')->group(function 
         ->middleware('role:super_admin')
         ->name('administration.destroy');
         
+    // Periode akademik (khusus super admin)
+    Route::middleware('role:super_admin')->group(function () {
+        Route::get('/periode', [AcademicPeriodController::class, 'index'])->name('periods.index');
+        Route::post('/periode', [AcademicPeriodController::class, 'store'])->name('periods.store');
+        Route::put('/periode/{period}', [AcademicPeriodController::class, 'update'])->name('periods.update');
+        Route::patch('/periode/{period}/aktifkan', [AcademicPeriodController::class, 'activate'])->name('periods.activate');
+        Route::patch('/periode/{period}/pengajuan-lama', [AcademicPeriodController::class, 'adopt'])->name('periods.adopt');
+        Route::delete('/periode/{period}', [AcademicPeriodController::class, 'destroy'])->name('periods.destroy');
+    });
+
     // Impor data (khusus super admin)
     Route::get('/impor', [ImportController::class, 'index'])
         ->middleware('role:super_admin')

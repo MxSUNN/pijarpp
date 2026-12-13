@@ -2,21 +2,29 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\AcademicPeriod;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
 class ReportController extends Controller
 {
-    public function index()
+    public function index(Request $request)
     {
+        // Bawaan: periode yang sedang aktif ("all" = semua periode)
+        $periodId = AcademicPeriod::resolveFilter($request->query('period'));
+
         $items = DB::table('submissions')
             ->join('lecturers', 'lecturers.id', '=', 'submissions.lecturer_id')
             ->where('submissions.approval_status', 'approved')
+            ->when($periodId, fn ($q) => $q->where('submissions.academic_period_id', $periodId))
             ->orderByDesc('submissions.created_at')
             ->get([
                 'submissions.id',
                 'submissions.code',
                 'submissions.course_name',
                 'submissions.study_program',
+                'submissions.academic_period_id',
+                'submissions.class_semester',
                 'lecturers.name as lecturer_name',
             ]);
 
@@ -55,8 +63,11 @@ class ReportController extends Controller
             ->pluck('submission_id')
             ->all();
 
+        $periods = AcademicPeriod::options();
+
         return view('portal.reports.index', compact(
-            'items', 'practitioners', 'meetings', 'held', 'practitionerEvals', 'dosenEvals'
+            'items', 'practitioners', 'meetings', 'held', 'practitionerEvals', 'dosenEvals',
+            'periods', 'periodId'
         ));
     }
 

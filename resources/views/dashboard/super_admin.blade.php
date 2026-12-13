@@ -16,6 +16,8 @@
         'metricNote'  => 'akun aktif dari ' . $totalUsers . ' terdaftar',
     ])
 
+    @include('dashboard.partials.period-filter')
+
     <div class="grid stats">
         @foreach ($stats as $label => $value)
             <article class="card">

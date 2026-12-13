@@ -4,6 +4,7 @@
             <tr>
                 <th>Pengajuan</th>
                 <th>Program Studi</th>
+                <th>Periode</th>
                 <th>Approval</th>
                 <th>Praktisi</th>
                 <th>Mitra</th>
@@ -26,6 +27,15 @@
                     {{-- Program studi --}}
                     <td>
                         {{ $x->study_program }}
+                    </td>
+
+                    {{-- Periode akademik dan semester mahasiswa --}}
+                    <td>
+                        {{ \App\Models\AcademicPeriod::labels()[$x->academic_period_id ?? 0] ?? '—' }}
+                        @if(!empty($x->class_semester))
+                            <br>
+                            <small class="muted">Semester {{ $x->class_semester }}</small>
+                        @endif
                     </td>
 
                     {{-- Status approval --}}
@@ -71,7 +81,7 @@
 
             @empty
                 <tr>
-                    <td colspan="6" class="muted">
+                    <td colspan="7" class="muted">
                         Belum ada data.
                     </td>
                 </tr>

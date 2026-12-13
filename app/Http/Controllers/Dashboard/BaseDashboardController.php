@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Dashboard;
 
 use App\Http\Controllers\Concerns\ScopesByRole;
 use App\Http\Controllers\Controller;
+use App\Models\AcademicPeriod;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
@@ -32,6 +33,7 @@ abstract class BaseDashboardController extends Controller
     protected function baseData(Request $request): array
     {
         $query = $this->submissionsQuery($request);
+        $periodId = AcademicPeriod::resolveFilter($request->query('period'));
 
         return [
             'submissions' => (clone $query)->latest()->limit(5)->get(),
@@ -42,15 +44,27 @@ abstract class BaseDashboardController extends Controller
                 'Jadwal'       => DB::table('schedules')
                     ->join('submissions', 'submissions.id', '=', 'schedules.submission_id')
                     ->where('submissions.approval_status', 'approved')
+                    ->when($periodId, fn ($q) => $q->where('submissions.academic_period_id', $periodId))
                     ->count(),
             ],
         ];
     }
 
-    /** Query pengajuan yang sudah dibatasi sesuai role user. */
+    /**
+     * Query pengajuan yang sudah dibatasi sesuai role user dan periode terpilih
+     * (bawaan: periode aktif; ?period=all untuk semua periode).
+     */
     protected function submissionsQuery(Request $request): Builder
     {
-        return $this->scopedByRole(DB::table('submissions'), $request);
+        $query = $this->scopedByRole(DB::table('submissions'), $request);
+
+        $periodId = AcademicPeriod::resolveFilter($request->query('period'));
+
+        if ($periodId) {
+            $query->where('academic_period_id', $periodId);
+        }
+
+        return $query;
     }
 
     /* ------------------------------------------------------------------

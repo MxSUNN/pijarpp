@@ -39,6 +39,14 @@
                 <p><strong>{{ $item->lecturer_name }}</strong></p>
             </div>
             <div>
+                <small class="muted">Periode akademik</small>
+                <p><strong>{{ \App\Models\AcademicPeriod::labels()[$item->academic_period_id] ?? '—' }}</strong></p>
+            </div>
+            <div>
+                <small class="muted">Semester mahasiswa</small>
+                <p><strong>{{ $item->class_semester ? 'Semester ' . $item->class_semester : '—' }}</strong></p>
+            </div>
+            <div>
                 <small class="muted">Praktisi</small>
                 <p>
                     <strong>

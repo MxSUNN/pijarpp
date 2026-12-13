@@ -217,6 +217,13 @@
                 @if($role === 'super_admin')
 
                     <a
+                        class="{{ request()->routeIs('portal.periods*') ? 'active' : '' }}"
+                        href="{{ route('portal.periods.index') }}"
+                    >
+                        Periode Akademik
+                    </a>
+
+                    <a
                         class="{{ request()->routeIs('portal.import*') ? 'active' : '' }}"
                         href="{{ route('portal.import') }}"
                     >

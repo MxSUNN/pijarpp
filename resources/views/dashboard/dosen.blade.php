@@ -16,6 +16,8 @@
         'metricNote'  => 'sesi mengajar mulai hari ini',
     ])
 
+    @include('dashboard.partials.period-filter')
+
     <div class="grid stats">
         @foreach ($stats as $label => $value)
             <article class="card">
