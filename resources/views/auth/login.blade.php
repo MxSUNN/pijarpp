@@ -52,19 +52,26 @@
             </label>
 
             @error('email')
+                @if (session('status'))
+                    <p style="color:#067647">{{ session('status') }}</p>
+                @endif
                 <p style="color:#b42318">
                     {{ $message }}
                 </p>
             @enderror
 
-            <label style="display:flex;gap:8px;margin:15px 0">
+            <label style="display:flex;gap:8px;margin:15px 0 8px">
                 <input
                     type="checkbox"
                     name="remember"
                     style="width:auto"
-                >
-                Ingat saya
+                    >
+                    Ingat saya
             </label>
+
+<p style="font-size:13px;margin:0 0 15px">
+    <a href="{{ route('password.request') }}">Lupa kata sandi?</a>
+</p>
 
             <button class="btn primary" style="width:100%">
                 Masuk

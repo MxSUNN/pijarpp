@@ -15,6 +15,7 @@ use Illuminate\Support\Facades\Route;
 use App\Http\Controllers\PublicEvaluationController;
 use App\Http\Controllers\DosenEvaluationController;
 use App\Http\Controllers\ReportController;
+use App\Http\Controllers\PasswordResetController;
 
 /*
 |--------------------------------------------------------------------------
@@ -49,6 +50,14 @@ Route::post('/evaluasi/{token}', [PublicEvaluationController::class, 'store'])
 Route::middleware('guest')->group(function () {
     Route::get('/login', [AuthController::class, 'create'])->name('login');
     Route::post('/login', [AuthController::class, 'store'])->name('login.store');
+    Route::get('/lupa-password', [PasswordResetController::class, 'forgotForm'])->name('password.request');
+    Route::post('/lupa-password', [PasswordResetController::class, 'sendLink'])
+    ->middleware('throttle:5,1')
+    ->name('password.email');
+    Route::get('/reset-password/{token}', [PasswordResetController::class, 'resetForm'])->name('password.reset');
+    Route::post('/reset-password', [PasswordResetController::class, 'update'])
+    ->middleware('throttle:5,1')
+    ->name('password.update');
 });
 
 Route::post('/logout', [AuthController::class, 'destroy'])
