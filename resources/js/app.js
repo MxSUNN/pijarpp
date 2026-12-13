@@ -1,4 +1,5 @@
 import './bootstrap';
+import './ui-modern';
 import Chart, { Tooltip } from 'chart.js/auto';
 
 Chart.defaults.font.family = '"Titillium Web", ui-sans-serif, system-ui, sans-serif';
