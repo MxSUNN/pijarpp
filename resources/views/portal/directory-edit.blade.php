@@ -9,6 +9,7 @@
         'lecturers' => 'Dosen',
         'practitioners' => 'Praktisi',
         'partners' => 'Mitra',
+        'study_programs' => 'Program Studi',
     ][$type];
 
     // Field yang tampil sebagai textarea (teks panjang)

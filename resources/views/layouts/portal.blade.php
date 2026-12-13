@@ -36,6 +36,7 @@
                 $urlLecturers = route('portal.directory', 'lecturers');
                 $urlPractitioners = route('portal.directory', 'practitioners');
                 $urlPartners = route('portal.directory', 'partners');
+                $urlStudyPrograms = route('portal.directory', 'study_programs');
                 $urlUsers = route('portal.administration', 'users');
                 $urlRecap = route('portal.administration', 'recap');
 
@@ -55,10 +56,10 @@
                 $canLihatLaporan = in_array($role, ['super_admin', 'admin_pijar_suar']);
                 $canLihatMateri = $role !== 'admin_kerma';
 
+                // Dropdown Data Master: dosen, praktisi, mitra
                 $canLihatAkun =
                     $canLihatDosenPraktisi ||
-                    $canLihatMitra ||
-                    $canKelolaUser;
+                    $canLihatMitra;
 
                 // Dropdown otomatis terbuka
                 $monitoringOpen =
@@ -73,7 +74,7 @@
                     $urlLecturers,
                     $urlPractitioners,
                     $urlPartners,
-                    $urlUsers
+                    $urlStudyPrograms
                 ], true);
             @endphp
 
@@ -86,6 +87,23 @@
                 >
                     Dashboard
                 </a>
+
+                {{-- SUPER ADMIN: Pengguna & Role dan Jadwal di atas Monitoring Pengajuan --}}
+                @if($role === 'super_admin')
+                    <a
+                        class="{{ $urlNow === $urlUsers ? 'active' : '' }}"
+                        href="{{ $urlUsers }}"
+                    >
+                        Pengguna &amp; Role
+                    </a>
+
+                    <a
+                        class="{{ request()->routeIs('portal.schedules') ? 'active' : '' }}"
+                        href="{{ route('portal.schedules') }}"
+                    >
+                        Jadwal Perkuliahan
+                    </a>
+                @endif
 
                 {{-- MONITORING PENGAJUAN --}}
                 <details class="nav-group" @if($monitoringOpen) open @endif>
@@ -134,25 +152,18 @@
 
                 </details>
 
-                {{-- AKUN & USER --}}
+
+                {{-- DATA MASTER --}}
                 @if($canLihatAkun)
 
                     <details class="nav-group" @if($akunOpen) open @endif>
 
                         <summary>
-                            Akun &amp; User
+                            Data Master
                         </summary>
 
                         <div class="nav-sub">
 
-                            @if($canKelolaUser)
-                                <a
-                                    class="{{ $urlNow === $urlUsers ? 'active' : '' }}"
-                                    href="{{ $urlUsers }}"
-                                >
-                                    Pengguna &amp; Role
-                                </a>
-                            @endif
 
                             @if($canLihatDosenPraktisi)
 
@@ -181,19 +192,30 @@
                                 </a>
                             @endif
 
+                            @if($canLihatDosenPraktisi)
+                                <a
+                                    class="{{ $urlNow === $urlStudyPrograms ? 'active' : '' }}"
+                                    href="{{ $urlStudyPrograms }}"
+                                >
+                                    Data Program Studi
+                                </a>
+                            @endif
+
                         </div>
 
                     </details>
 
                 @endif
 
-                {{-- JADWAL PERKULIAHAN --}}
-                <a
-                    class="{{ request()->routeIs('portal.schedules') ? 'active' : '' }}"
-                    href="{{ route('portal.schedules') }}"
-                >
-                    Jadwal Perkuliahan
-                </a>
+                {{-- JADWAL PERKULIAHAN (role lain; super admin di atas) --}}
+                @if($role !== 'super_admin')
+                    <a
+                        class="{{ request()->routeIs('portal.schedules') ? 'active' : '' }}"
+                        href="{{ route('portal.schedules') }}"
+                    >
+                        Jadwal Perkuliahan
+                    </a>
+                @endif
 
                 {{-- BUAT PENGAJUAN --}}
                 @if($role === 'kaprodi')

@@ -1,11 +1,20 @@
 @extends('layouts.portal')
 
-@section('title', 'Data ' . ucfirst($type))
+@php
+    $judul = [
+        'lecturers'      => 'Dosen',
+        'practitioners'  => 'Praktisi',
+        'partners'       => 'Mitra',
+        'study_programs' => 'Program Studi',
+    ][$type];
+@endphp
+
+@section('title', 'Data ' . $judul)
 
 @section('content')
     <p class="eyebrow">DATA REFERENSI</p>
 
-    <h1 class="title">Data {{ ucfirst($type) }}</h1>
+    <h1 class="title">Data {{ $judul }}</h1>
 
     <section class="panel">
         @include('portal.partials.table-search', [
@@ -13,6 +22,7 @@
                 'lecturers'     => 'Cari nama, kontak, institusi, atau mata kuliah...',
                 'practitioners' => 'Cari nama, kontak, institusi, atau kompetensi...',
                 'partners'      => 'Cari nama, kontak, institusi, atau industri...',
+                'study_programs' => 'Cari program studi, kode, fakultas, atau kaprodi...',
             ][$type],
         ])
 
@@ -21,8 +31,8 @@
                 <thead>
                     <tr>
                         <th>Nama</th>
-                        <th>Institusi / Prodi</th>
-                        <th>{{ $type === 'lecturers' ? 'Mata kuliah' : 'Kompetensi / Industri' }}</th>
+                        <th>{{ $type === 'study_programs' ? 'Kode / Fakultas' : 'Institusi / Prodi' }}</th>
+                        <th>{{ ['lecturers' => 'Mata kuliah', 'study_programs' => 'Kaprodi'][$type] ?? 'Kompetensi / Industri' }}</th>
                         <th>Status</th>
                         <th>
                             <div style="display:flex;align-items:center;justify-content:space-between;gap:12px">
@@ -79,14 +89,21 @@
                                 <br>
                                 <small>{{ $x->contact ?? '-' }}</small>
                             </td>
-                            <td>{{ $x->institution ?? $x->study_program ?? '-' }}</td>
                             <td>
+                                @if($type === 'study_programs')
+                                    {{ collect([$x->code, $x->faculty])->filter()->implode(' · ') ?: '-' }}
+                                @else
+                                    {{ $x->institution ?? $x->study_program ?? '-' }}
+                                @endif
+                            </td>                            <td>
                                 @if($type === 'lecturers')
                                     @forelse(($courseMap[$x->id] ?? []) as $c)
                                         <div>{{ $c->course_name }} <small class="muted">({{ $c->credits }} SKS)</small></div>
                                     @empty
                                         <small class="muted">Belum ada</small>
                                     @endforelse
+                                @elseif($type === 'study_programs')
+                                    {{ $x->head_name ?? '-' }}
                                 @else
                                     {{ $x->competencies ?? $x->industry ?? '-' }}
                                 @endif

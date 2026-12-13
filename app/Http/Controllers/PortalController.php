@@ -15,7 +15,7 @@ class PortalController extends Controller
 {
     use ScopesByRole;
 
-    private const DIRECTORY_TYPES = ['lecturers', 'practitioners', 'partners'];
+    private const DIRECTORY_TYPES = ['lecturers', 'practitioners', 'partners', 'study_programs'];
     private const ADMIN_TYPES = ['users', 'master', 'audit', 'recap'];
 
     // Aturan jam pertemuan: pilihan tiap 30 menit, durasi 1 sampai 3 jam
@@ -31,6 +31,7 @@ class PortalController extends Controller
         'lecturers'     => ['super_admin', 'admin_pijar_suar'],
         'practitioners' => ['super_admin', 'admin_pijar_suar'],
         'partners'      => ['super_admin', 'admin_kerma'],
+        'study_programs' => ['super_admin', 'admin_pijar_suar'],
     ];
 
     private const DIRECTORY_FIELDS = [
@@ -54,6 +55,13 @@ class PortalController extends Controller
             'institution' => 'Institusi',
             'industry' => 'Industri',
             'contact_name' => 'Nama kontak',
+            'contact' => 'Kontak',
+        ],
+        'study_programs' => [
+            'name' => 'Nama program studi',
+            'code' => 'Kode',
+            'faculty' => 'Fakultas',
+            'head_name' => 'Kaprodi',
             'contact' => 'Kontak',
         ],
     ];
@@ -638,7 +646,12 @@ class PortalController extends Controller
         $this->authorizeDirectory($request, $type);
 
         $rules = [
-            'name' => 'required|max:150',
+            'name' => $type === 'study_programs'
+                ? ['required', 'max:100', Rule::unique('study_programs', 'name')->ignore($id)]
+                : 'required|max:150',
+            'code' => 'nullable|max:20',
+            'faculty' => 'nullable|max:150',
+            'head_name' => 'nullable|max:150',
             'institution' => 'nullable|max:150',
 
             'study_program' => $type === 'lecturers'
@@ -661,6 +674,7 @@ class PortalController extends Controller
 
         $validated = $request->validate($rules, [
             'course_ids.max' => 'Satu dosen maksimal mengampu 4 mata kuliah.',
+            'name.unique' => 'Program studi dengan nama ini sudah ada.',
         ]);
 
         // Mata kuliah yang dipilih harus milik program studi dosen ini
@@ -1580,7 +1594,13 @@ class PortalController extends Controller
             ->where('is_active', true)
             ->pluck('name');
 
-        return $fromCourses
+        // Data Program Studi (menu Data Master)
+        $fromStudyPrograms = DB::table('study_programs')
+            ->where('is_active', true)
+            ->pluck('name');
+
+        return $fromStudyPrograms
+            ->merge($fromCourses)
             ->merge($fromLecturers)
             ->merge($fromUsers)
             ->merge($fromMaster)

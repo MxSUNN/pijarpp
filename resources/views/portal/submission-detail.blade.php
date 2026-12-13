@@ -284,7 +284,7 @@
                         <span>Lokasi</span>
                         <span class="meeting-field">
                             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s7-6.2 7-12a7 7 0 1 0-14 0c0 5.8 7 12 7 12z"/><circle cx="12" cy="9" r="2.5"/></svg>
-                            <select class="input js-dropdown" form="decision-form" name="location" aria-label="Lokasi">
+                            <select data-native class="input js-dropdown" form="decision-form" name="location" aria-label="Lokasi">
                                 <option value="" @selected(!old('location'))>Pilih lokasi</option>
                                 @foreach($meetingRules['locations'] as $loc)
                                     <option value="{{ $loc }}" @selected(old('location') === $loc)>{{ $loc }}</option>
@@ -301,7 +301,7 @@
                                 <small>Mulai</small>
                                 <span class="meeting-field">
                                     <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
-                                    <select class="input js-dropdown" form="decision-form" name="start_time" id="meeting-start" aria-label="Jam mulai">
+                                    <select data-native class="input js-dropdown" form="decision-form" name="start_time" id="meeting-start" aria-label="Jam mulai">
                                         @foreach($meetingRules['starts'] as $t)
                                             <option value="{{ $t }}" @selected($t === $startNow)>{{ $ampm($t) }}</option>
                                         @endforeach
@@ -313,7 +313,7 @@
                                 <small>Sampai</small>
                                 <span class="meeting-field">
                                     <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
-                                    <select class="input js-dropdown" form="decision-form" name="end_time" id="meeting-end" aria-label="Jam selesai">
+                                    <select data-native class="input js-dropdown" form="decision-form" name="end_time" id="meeting-end" aria-label="Jam selesai">
                                         @foreach($endChoices as $end => $d)
                                             <option value="{{ $end }}" @selected($end === $endNow)>{{ $ampm($end) }}</option>
                                         @endforeach
@@ -336,12 +336,17 @@
                     .meeting-form .meeting-times { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
                     .meeting-form .meeting-times small { display: block; margin-bottom: 6px; color: #5b6b63; }
                     .meeting-form .meeting-field { position: relative; display: block; }
-                    .meeting-form .meeting-field svg {
+                    .meeting-form .meeting-field > svg {
                         position: absolute; left: 16px; top: 50%; transform: translateY(-50%);
                         width: 20px; height: 20px; fill: none; stroke: #6b7f75; stroke-width: 1.8;
                         stroke-linecap: round; stroke-linejoin: round; pointer-events: none;
                     }
                     .meeting-form .meeting-field .input { padding: 14px 16px 14px 48px; border-radius: 14px; font-size: 15px; }
+                    /* Kalender dari ui-modern: samakan dengan kolom lain, ikon kalender cukup di kiri */
+                    .meeting-form .meeting-field .md-wrap { display: block; width: 100%; min-width: 0; }
+                    .meeting-form .meeting-field > svg { z-index: 1; }
+                    .meeting-form .meeting-field .md-trigger { min-height: 52px; padding: 14px 16px 14px 48px; border-radius: 14px; font-size: 15px; }
+                    .meeting-form .meeting-field .md-trigger svg { display: none; }
                     .meeting-form .meeting-error { display: block; margin-top: 6px; color: #b42318; }
                     .meeting-form[hidden] { display: none; }
                     @media (max-width: 700px) {

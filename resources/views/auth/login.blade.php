@@ -69,8 +69,12 @@
                     Ingat saya
             </label>
 
+<style>
+    .forgot-link { color: #1a73e8; text-decoration: none; }
+    .forgot-link:hover { text-decoration: underline; }
+</style>
 <p style="font-size:13px;margin:0 0 15px">
-    <a href="{{ route('password.request') }}">Lupa kata sandi?</a>
+    <a href="{{ route('password.request') }}" class="forgot-link">Lupa kata sandi?</a>
 </p>
 
             <button class="btn primary" style="width:100%">
