@@ -36,6 +36,10 @@
             <option value="approved" @selected(request('status') === 'approved')>
                 Approved ({{ $counts['approved'] }})
             </option>
+
+            <option value="completed" @selected(request('status') === 'completed')>
+                Selesai ({{ $counts['completed'] }})
+            </option>
         </select>
 
         <select name="period" onchange="this.form.submit()" aria-label="Filter periode">

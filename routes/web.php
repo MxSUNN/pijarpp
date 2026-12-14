@@ -126,8 +126,21 @@ Route::middleware('auth')->prefix('dashboard')->name('portal.')->group(function 
         ->name('submissions.practitioners.destroy');
 
     Route::delete('/pengajuan/{id}/jadwal/{schedule}', [PortalController::class, 'destroySchedule'])
-        ->middleware('role:super_admin,kaprodi')
+        ->middleware('role:super_admin,kaprodi,dosen')
         ->name('submissions.schedules.destroy');
+
+    // Dosen pengampu: tambah jadwal dan isi RPS mini di pengajuannya sendiri
+    Route::post('/pengajuan/{id}/jadwal', [PortalController::class, 'storeLecturerSchedule'])
+        ->middleware('role:dosen')
+        ->name('submissions.schedules.store');
+
+    Route::post('/pengajuan/{id}/rps', [PortalController::class, 'storeRps'])
+        ->middleware('role:dosen')
+        ->name('submissions.rps.store');
+
+    Route::delete('/pengajuan/{id}/rps/{row}', [PortalController::class, 'destroyRps'])
+        ->middleware('role:dosen')
+        ->name('submissions.rps.destroy');
 
         Route::get('/pengajuan/{id}/evaluasi', [DosenEvaluationController::class, 'show'])
         ->middleware('role:dosen')

@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Http\Controllers\Concerns\ScopesByRole;
+use App\Support\SubmissionCompletion;
 use App\Models\AcademicPeriod;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -125,11 +126,25 @@ class PortalController extends Controller
                 ->count(),
         ];
 
+        // Selesai = Approved + jadwal lewat 2 hari + evaluasi praktisi & dosen lengkap.
+        // Pengajuan yang Selesai tidak dihitung lagi sebagai Approved.
+        $completedIds = SubmissionCompletion::completedIds(
+            (clone $baseQuery)->where('approval_status', 'approved')->pluck('id')
+        );
+        $counts['completed'] = count($completedIds);
+        $counts['approved'] -= $counts['completed'];
+
         // Query untuk tabel pengajuan
         $query = clone $baseQuery;
 
-        if ($request->filled('status')) {
+        if ($request->status === 'completed') {
+            $query->whereIn('id', $completedIds ?: [0]);
+        } elseif ($request->filled('status')) {
             $query->where('approval_status', $request->status);
+
+            if ($request->status === 'approved') {
+                $query->whereNotIn('id', $completedIds);
+            }
         }
 
         if ($request->filled('q')) {
@@ -311,6 +326,12 @@ class PortalController extends Controller
                 'max'    => self::MEETING_MAX,
                 'locations' => self::MEETING_LOCATIONS,
             ],
+
+            // RPS mini (diisi dosen pengampu)
+            'rps' => DB::table('submission_rps')
+                ->where('submission_id', $id)
+                ->orderBy('meeting_no')
+                ->get(),
 
             // Jadwal pertemuan milik pengajuan ini
             'schedules' => DB::table('schedules')
@@ -550,6 +571,84 @@ class PortalController extends Controller
             'created_at'    => now(),
             'updated_at'    => now(),
         ];
+    }
+
+    /** Pengajuan milik dosen yang login dan sudah disetujui (untuk jadwal & RPS mini). */
+    private function ownApprovedSubmission(Request $request, int $id): object
+    {
+        $submission = $this->scopedByRole(DB::table('submissions'), $request)
+            ->where('id', $id)
+            ->first();
+
+        abort_unless($submission, 404);
+        abort_unless(
+            $submission->approval_status === 'approved',
+            422,
+            'Jadwal dan RPS mini hanya bisa diisi setelah pengajuan disetujui.'
+        );
+
+        return $submission;
+    }
+
+    /** Dosen menambah pertemuan sendiri; aturan sama dengan form super admin. */
+    public function storeLecturerSchedule(Request $request, int $id)
+    {
+        $submission = $this->ownApprovedSubmission($request, $id);
+
+        $meeting = $this->meetingFromRequest($request, $submission);
+
+        if (!$meeting) {
+            return back()->withInput()->withErrors([
+                'date' => 'Isi tanggal dan lokasi pertemuan.',
+            ]);
+        }
+
+        DB::table('schedules')->insert($meeting);
+        $this->audit($request, 'create', 'schedules', "Pertemuan ditambahkan dosen untuk pengajuan #{$id}");
+
+        return back()->with('success', 'Pertemuan ditambahkan.');
+    }
+
+    /** Simpan satu baris RPS mini (baris pertemuan yang sama akan diperbarui). */
+    public function storeRps(Request $request, int $id)
+    {
+        $this->ownApprovedSubmission($request, $id);
+
+        $data = $request->validateWithBag('rps', [
+            'meeting_no'        => ['required', 'integer', 'between:1,16'],
+            'topic'             => ['required', 'string', 'max:200'],
+            'sub_cpmk'          => ['nullable', 'string', 'max:2000'],
+            'method'            => ['nullable', 'string', 'max:150'],
+            'practitioner_role' => ['nullable', 'string', 'max:2000'],
+        ], [
+            'meeting_no.between' => 'Pertemuan ke- harus antara 1 sampai 16.',
+            'topic.required'     => 'Isi topik / materi pertemuan.',
+        ]);
+
+        $data = array_map(fn ($v) => is_string($v) ? (trim($v) !== '' ? trim($v) : null) : $v, $data);
+
+        DB::table('submission_rps')->updateOrInsert(
+            ['submission_id' => $id, 'meeting_no' => $data['meeting_no']],
+            $data + ['updated_at' => now(), 'created_at' => now()]
+        );
+
+        $this->audit($request, 'update', 'submission_rps', "RPS mini pengajuan #{$id}, pertemuan {$data['meeting_no']} disimpan");
+
+        return back()->with('success', "RPS mini pertemuan {$data['meeting_no']} disimpan.");
+    }
+
+    public function destroyRps(Request $request, int $id, int $row)
+    {
+        $this->ownApprovedSubmission($request, $id);
+
+        $deleted = DB::table('submission_rps')
+            ->where('id', $row)
+            ->where('submission_id', $id)
+            ->delete();
+
+        abort_unless($deleted, 404);
+
+        return back()->with('success', 'Baris RPS mini dihapus.');
     }
 
     public function destroySchedule(Request $request, int $id, int $schedule)

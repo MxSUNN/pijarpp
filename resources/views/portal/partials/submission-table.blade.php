@@ -1,3 +1,11 @@
+@php
+    // Pengajuan yang sudah Selesai (lihat App\Support\SubmissionCompletion)
+    // $items bisa paginator (Daftar Pengajuan) atau collection biasa (dashboard)
+    $rows = $items instanceof \Illuminate\Contracts\Pagination\Paginator ? $items->items() : $items;
+    $completedIds = array_flip(\App\Support\SubmissionCompletion::completedIds(collect($rows)->pluck('id')));
+@endphp
+
+
 <div style="overflow:auto">
     <table>
         <thead>
@@ -51,9 +59,17 @@
 
                             $statusLabel = $statusLabels[$x->approval_status]
                                 ?? str_replace('_', ' ', $x->approval_status);
+
+                            $statusClass = $x->approval_status;
+
+                            if (isset($completedIds[$x->id])) {
+                                $statusLabel = 'Selesai';
+                                $statusClass = 'completed';
+                            }
                         @endphp
 
-                        <span class="badge badge--status badge--{{ $x->approval_status }}">
+                        <span class="badge badge--status badge--{{ $statusClass }}"
+                              @if($statusClass === 'completed') title="Jadwal sudah lewat dan evaluasi praktisi serta dosen sudah lengkap" @endif>
                             {{ $statusLabel }}
                         </span>
                     </td>

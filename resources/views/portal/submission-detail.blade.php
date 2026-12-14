@@ -212,8 +212,119 @@
         </section>
     @endif
 
+    @php
+        $canDecide = in_array($role, ['super_admin', 'admin_pijar_suar']);
+        // Dosen pengampu mengisi jadwal & RPS mini sendiri setelah pengajuan disetujui
+        $isLecturer = $role === 'dosen' && $isApproved;
+        $canEditMeeting = $canDecide || $isLecturer;
+        $meetingFormId = $canDecide ? 'decision-form' : 'lecturer-meeting-form';
+    @endphp
+
+    {{-- RPS MINI --}}
+    @if($isApproved)
+        <section class="panel">
+            <h3>RPS Mini</h3>
+            <p class="muted">Rencana pembelajaran untuk pertemuan yang melibatkan praktisi, diisi dosen pengampu.</p>
+
+            <div style="overflow:auto">
+                <table>
+                    <thead>
+                        <tr>
+                            <th style="width:90px">Pertemuan</th>
+                            <th>Topik / Materi</th>
+                            <th>Sub-CPMK</th>
+                            <th>Metode</th>
+                            <th>Peran praktisi</th>
+                            @if($isLecturer)<th style="width:150px">Aksi</th>@endif
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @forelse($rps as $r)
+                            <tr>
+                                <td><strong>Ke-{{ $r->meeting_no }}</strong></td>
+                                <td>{{ $r->topic }}</td>
+                                <td>{{ $r->sub_cpmk ?? '—' }}</td>
+                                <td>{{ $r->method ?? '—' }}</td>
+                                <td>{{ $r->practitioner_role ?? '—' }}</td>
+                                @if($isLecturer)
+                                    <td>
+                                        <div style="display:flex;gap:6px;flex-wrap:wrap">
+                                            <button type="button" class="btn secondary" style="padding:6px 12px"
+                                                    data-rps-edit='@json($r)'>Edit</button>
+                                            <form method="post"
+                                                  action="{{ route('portal.submissions.rps.destroy', [$item->id, $r->id]) }}"
+                                                  onsubmit="return confirm('Hapus RPS mini pertemuan ke-{{ $r->meeting_no }}?')">
+                                                @csrf
+                                                @method('DELETE')
+                                                <button class="btn" style="padding:6px 12px;background:#fdecea;color:#b42318">Hapus</button>
+                                            </form>
+                                        </div>
+                                    </td>
+                                @endif
+                            </tr>
+                        @empty
+                            <tr><td colspan="{{ $isLecturer ? 6 : 5 }}" class="muted">Belum ada RPS mini.</td></tr>
+                        @endforelse
+                    </tbody>
+                </table>
+            </div>
+
+            @if($isLecturer)
+                <form class="form-grid" id="rps-form" method="post" action="{{ route('portal.submissions.rps.store', $item->id) }}" style="margin-top:18px">
+                    @csrf
+                    <label>
+                        <span>Pertemuan ke-</span>
+                        <select name="meeting_no" class="input" required>
+                            @for($n = 1; $n <= 16; $n++)
+                                <option value="{{ $n }}" @selected((int) old('meeting_no', ($rps->max('meeting_no') ?? 0) + 1) === $n)>Pertemuan {{ $n }}</option>
+                            @endfor
+                        </select>
+                        @error('meeting_no', 'rps') <small class="meeting-error">{{ $message }}</small> @enderror
+                    </label>
+                    <label>
+                        <span>Metode pembelajaran</span>
+                        <input class="input" name="method" maxlength="150" value="{{ old('method') }}" placeholder="Contoh: Studi kasus, diskusi">
+                    </label>
+                    <label class="wide">
+                        <span>Topik / Materi</span>
+                        <input class="input" name="topic" maxlength="200" value="{{ old('topic') }}" placeholder="Contoh: Penerapan algoritma di industri" required>
+                        @error('topic', 'rps') <small class="meeting-error">{{ $message }}</small> @enderror
+                    </label>
+                    <label class="wide">
+                        <span>Sub-CPMK</span>
+                        <textarea name="sub_cpmk" rows="2" placeholder="Kemampuan yang diharapkan setelah pertemuan">{{ old('sub_cpmk') }}</textarea>
+                    </label>
+                    <label class="wide">
+                        <span>Peran praktisi</span>
+                        <textarea name="practitioner_role" rows="2" placeholder="Contoh: Membawakan studi kasus dari perusahaan">{{ old('practitioner_role') }}</textarea>
+                    </label>
+                    <div class="wide">
+                        <button class="btn primary">Simpan RPS Mini</button>
+                        <small class="muted" style="margin-left:10px">Memilih pertemuan yang sudah ada akan memperbarui barisnya.</small>
+                    </div>
+                </form>
+
+                <script>
+                    // Tombol Edit: isi form dengan baris yang dipilih
+                    document.querySelectorAll('[data-rps-edit]').forEach(function (btn) {
+                        btn.addEventListener('click', function () {
+                            const r = JSON.parse(btn.dataset.rpsEdit);
+                            const f = document.getElementById('rps-form');
+                            ['meeting_no', 'topic', 'sub_cpmk', 'method', 'practitioner_role'].forEach(function (k) {
+                                const el = f.elements[k];
+                                el.value = r[k] ?? '';
+                                el.dispatchEvent(new Event('change', { bubbles: true }));
+                            });
+                            f.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                            f.elements.topic.focus({ preventScroll: true });
+                        });
+                    });
+                </script>
+            @endif
+        </section>
+    @endif
+
         {{-- JADWAL PERTEMUAN PRAKTISI --}}
-    @php $canDecide = in_array($role, ['super_admin', 'admin_pijar_suar']); @endphp
     @if($isApproved || $canDecide)
         <section class="panel">
             <h3>Jadwal Pertemuan Praktisi</h3>
@@ -227,7 +338,7 @@
                         · {{ $s->time }} · {{ $s->location }}
                     </span>
 
-                    @if(in_array($role, ['super_admin', 'kaprodi']))
+                    @if(in_array($role, ['super_admin', 'kaprodi']) || $isLecturer)
                         <form method="post"
                               action="{{ route('portal.submissions.schedules.destroy', [$item->id, $s->id]) }}"
                               onsubmit="return confirm('Hapus pertemuan ini?')">
@@ -241,7 +352,7 @@
                 <p class="muted">Belum ada jadwal pertemuan.</p>
             @endforelse
 
-            @if($canDecide)
+            @if($canEditMeeting)
                 @php
                     $startNow = old('start_time', '09:00');
                     $endNow = old('end_time');
@@ -255,18 +366,27 @@
                     $endNow = isset($endChoices[$endNow]) ? $endNow : array_key_first($endChoices);
                 @endphp
 
-                {{-- Kolom ini ikut terkirim lewat tombol "Simpan keputusan" (form="decision-form") --}}
-                <div class="meeting-form" id="meeting-fields" @if(old('approval_status', $status) === 'revision_required') hidden @endif>
+                {{-- Super admin: kolom ikut terkirim lewat "Simpan keputusan" (form="decision-form").
+                     Dosen: dikirim lewat form sendiri dengan tombol "Tambah Pertemuan". --}}
+                @if($isLecturer)
+                    <form id="lecturer-meeting-form" method="post" action="{{ route('portal.submissions.schedules.store', $item->id) }}">@csrf</form>
+                @endif
+
+                <div class="meeting-form" id="meeting-fields" @if($canDecide && old('approval_status', $status) === 'revision_required') hidden @endif>
                     <p class="muted meeting-wide" style="margin:0">
-                        Isi lalu tekan <strong>Simpan keputusan</strong> dengan keputusan Approved.
-                        Kosongkan kalau tidak ingin menambah pertemuan.
+                        @if($canDecide)
+                            Isi lalu tekan <strong>Simpan keputusan</strong> dengan keputusan Approved.
+                            Kosongkan kalau tidak ingin menambah pertemuan.
+                        @else
+                            Tambahkan pertemuan bersama praktisi. Pertemuan langsung tampil di Jadwal Perkuliahan.
+                        @endif
                     </p>
 
                     <label class="meeting-wide">
                         <span>Judul pertemuan</span>
                         <span class="meeting-field">
                             <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-6 8-6s8 2 8 6"/></svg>
-                            <input class="input" form="decision-form" type="text" name="title" maxlength="150" value="{{ old('title') }}" placeholder="Contoh: Diskusi proyek baru">
+                            <input class="input" form="{{ $meetingFormId }}" type="text" name="title" maxlength="150" value="{{ old('title') }}" placeholder="Contoh: Diskusi proyek baru">
                         </span>
                         @error('title') <small class="meeting-error">{{ $message }}</small> @enderror
                     </label>
@@ -275,7 +395,7 @@
                         <span>Tanggal</span>
                         <span class="meeting-field">
                             <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>
-                            <input class="input" form="decision-form" type="date" name="date" value="{{ old('date') }}" min="{{ now()->toDateString() }}">
+                            <input class="input" form="{{ $meetingFormId }}" type="date" name="date" value="{{ old('date') }}" min="{{ now()->toDateString() }}">
                         </span>
                         @error('date') <small class="meeting-error">{{ $message }}</small> @enderror
                     </label>
@@ -284,7 +404,7 @@
                         <span>Lokasi</span>
                         <span class="meeting-field">
                             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s7-6.2 7-12a7 7 0 1 0-14 0c0 5.8 7 12 7 12z"/><circle cx="12" cy="9" r="2.5"/></svg>
-                            <select data-native class="input js-dropdown" form="decision-form" name="location" aria-label="Lokasi">
+                            <select data-native class="input js-dropdown" form="{{ $meetingFormId }}" name="location" aria-label="Lokasi">
                                 <option value="" @selected(!old('location'))>Pilih lokasi</option>
                                 @foreach($meetingRules['locations'] as $loc)
                                     <option value="{{ $loc }}" @selected(old('location') === $loc)>{{ $loc }}</option>
@@ -301,7 +421,7 @@
                                 <small>Mulai</small>
                                 <span class="meeting-field">
                                     <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
-                                    <select data-native class="input js-dropdown" form="decision-form" name="start_time" id="meeting-start" aria-label="Jam mulai">
+                                    <select data-native class="input js-dropdown" form="{{ $meetingFormId }}" name="start_time" id="meeting-start" aria-label="Jam mulai">
                                         @foreach($meetingRules['starts'] as $t)
                                             <option value="{{ $t }}" @selected($t === $startNow)>{{ $ampm($t) }}</option>
                                         @endforeach
@@ -313,7 +433,7 @@
                                 <small>Sampai</small>
                                 <span class="meeting-field">
                                     <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
-                                    <select data-native class="input js-dropdown" form="decision-form" name="end_time" id="meeting-end" aria-label="Jam selesai">
+                                    <select data-native class="input js-dropdown" form="{{ $meetingFormId }}" name="end_time" id="meeting-end" aria-label="Jam selesai">
                                         @foreach($endChoices as $end => $d)
                                             <option value="{{ $end }}" @selected($end === $endNow)>{{ $ampm($end) }}</option>
                                         @endforeach
@@ -326,6 +446,11 @@
                         <small class="muted">Durasi 1 sampai 3 jam, tiap 30 menit.</small>
                     </div>
 
+                    @if($isLecturer)
+                        <div class="meeting-wide">
+                            <button class="btn primary" form="lecturer-meeting-form" style="width:100%;padding:14px">Tambah Pertemuan</button>
+                        </div>
+                    @endif
                 </div>
 
                 <style>
