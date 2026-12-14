@@ -47,6 +47,13 @@
                     'admin_pijar_suar'
                 ]);
 
+                // Admin kerma ikut mengelola Data Praktisi
+                $canLihatPraktisi = in_array($role, [
+                    'super_admin',
+                    'admin_pijar_suar',
+                    'admin_kerma'
+                ]);
+
                 $canLihatMitra = in_array($role, [
                     'super_admin',
                     'admin_kerma'
@@ -76,7 +83,7 @@
                     $urlPractitioners,
                     $urlPartners,
                     $urlStudyPrograms
-                ], true) || request()->routeIs('portal.courses*');
+                ], true) || request()->routeIs('portal.courses*', 'portal.kaprodi.directory');
             @endphp
 
             <nav class="nav">
@@ -175,13 +182,15 @@
                                     Data Dosen
                                 </a>
 
+                            @endif
+
+                            @if($canLihatPraktisi)
                                 <a
                                     class="{{ $urlNow === $urlPractitioners ? 'active' : '' }}"
                                     href="{{ $urlPractitioners }}"
                                 >
                                     Data Praktisi
                                 </a>
-
                             @endif
 
                             @if($canLihatMitra)
@@ -190,6 +199,15 @@
                                     href="{{ $urlPartners }}"
                                 >
                                     Data Mitra
+                                </a>
+                            @endif
+
+                            @if($role === 'super_admin')
+                                <a
+                                    class="{{ request()->routeIs('portal.kaprodi.directory') ? 'active' : '' }}"
+                                    href="{{ route('portal.kaprodi.directory') }}"
+                                >
+                                    Data Kaprodi
                                 </a>
                             @endif
 
@@ -315,6 +333,9 @@
 
                 <div class="topbar-user">
 
+                    {{-- LONCENG NOTIFIKASI --}}
+                    @include('portal.partials.notif-bell')
+
                     <div class="topbar-avatar" aria-hidden="true">
                         {{ strtoupper(substr(auth()->user()->name, 0, 1)) }}
                     </div>
@@ -372,6 +393,8 @@
         </main>
 
     </div>
+
+    @include('portal.partials.notif-assets')
 
 </body>
 

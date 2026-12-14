@@ -69,6 +69,8 @@ class PublicAttendanceController extends Controller
             ->join('practitioners', 'practitioners.id', '=', 'submission_practitioner.practitioner_id')
             ->join('submissions', 'submissions.id', '=', 'submission_practitioner.submission_id')
             ->where('submission_practitioner.token', $token)
+            // Praktisi kini bisa ditugaskan sebelum Approved; presensi baru aktif setelah disetujui
+            ->where('submissions.approval_status', 'approved')
             ->first([
                 'submission_practitioner.id',
                 'submission_practitioner.submission_id',

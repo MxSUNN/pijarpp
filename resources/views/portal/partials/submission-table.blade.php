@@ -3,6 +3,7 @@
     // $items bisa paginator (Daftar Pengajuan) atau collection biasa (dashboard)
     $rows = $items instanceof \Illuminate\Contracts\Pagination\Paginator ? $items->items() : $items;
     $completedIds = array_flip(\App\Support\SubmissionCompletion::completedIds(collect($rows)->pluck('id')));
+    $progressMap = \App\Support\SubmissionProgress::forMany($rows);
 @endphp
 
 
@@ -72,6 +73,21 @@
                               @if($statusClass === 'completed') title="Jadwal sudah lewat dan evaluasi praktisi serta dosen sudah lengkap" @endif>
                             {{ $statusLabel }}
                         </span>
+
+                        @php
+                            $prog = $progressMap[$x->id] ?? null;
+                            $next = $prog ? collect($prog['steps'])->first(fn ($st) => in_array($st['state'], ['waiting', 'revision', 'rejected'], true)) : null;
+                        @endphp
+
+                        @if($prog)
+                            <br>
+                            <small class="muted" title="{{ $next['desc'] ?? 'Semua langkah selesai' }}">
+                                {{ $prog['done'] }}/{{ $prog['total'] }} langkah
+                                @if($next)
+                                    · {{ \Illuminate\Support\Str::limit($next['desc'], 42) }}
+                                @endif
+                            </small>
+                        @endif
                     </td>
 
                     {{-- Status praktisi --}}

@@ -143,19 +143,51 @@
             >
         </label>
 
-        {{-- ESTIMATED SCHEDULE --}}
+        {{-- ESTIMATED SCHEDULE (RENTANG TANGGAL) --}}
         <label>
-            <span>Perkiraan jadwal</span>
+            <span>Perkiraan jadwal: tanggal mulai</span>
             <input
                 class="input"
                 type="date"
                 name="estimated_schedule"
+                id="estimated_schedule"
                 value="{{ old('estimated_schedule') }}"
             >
             @error('estimated_schedule')
                 <small class="error">{{ $message }}</small>
             @enderror
         </label>
+
+        <label>
+            <span>Perkiraan jadwal: tanggal selesai</span>
+            <input
+                class="input"
+                type="date"
+                name="estimated_schedule_end"
+                id="estimated_schedule_end"
+                value="{{ old('estimated_schedule_end') }}"
+            >
+            <small class="muted">
+                Opsional. Isi tanggal mulai dan selesai untuk rentang tanggal.
+                Kosongkan tanggal selesai jika kelas hanya 1 hari.
+                Rentang tidak boleh sama dengan pengajuan lain untuk mata kuliah dan semester yang sama.
+            </small>
+            @error('estimated_schedule_end')
+                <small class="error">{{ $message }}</small>
+            @enderror
+        </label>
+
+        <script>
+            // Tanggal selesai tidak boleh sebelum tanggal mulai
+            (function () {
+                const start = document.getElementById('estimated_schedule');
+                const end = document.getElementById('estimated_schedule_end');
+                if (!start || !end) return;
+                function sync() { end.min = start.value || ''; }
+                start.addEventListener('change', sync);
+                sync();
+            })();
+        </script>
 
         {{-- LECTURER --}}
         <label>

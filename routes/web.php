@@ -18,6 +18,7 @@ use App\Http\Controllers\PublicEvaluationController;
 use App\Http\Controllers\DosenEvaluationController;
 use App\Http\Controllers\ReportController;
 use App\Http\Controllers\PasswordResetController;
+use App\Http\Controllers\NotificationController;
 
 /*
 |--------------------------------------------------------------------------
@@ -98,6 +99,12 @@ Route::middleware('auth')->prefix('dashboard')->name('portal.')->group(function 
         ->middleware('role:dosen')
         ->name('dashboard.dosen');
 
+    // Notifikasi (lonceng)
+    Route::get('/notifikasi', [NotificationController::class, 'index'])->name('notifications.index');
+    Route::get('/notifikasi/poll', [NotificationController::class, 'poll'])->name('notifications.poll');
+    Route::post('/notifikasi/baca-semua', [NotificationController::class, 'readAll'])->name('notifications.readall');
+    Route::get('/notifikasi/{id}/buka', [NotificationController::class, 'open'])->name('notifications.open');
+
     // Pengajuan
     Route::get('/pengajuan', [PortalController::class, 'submissions'])
         ->name('submissions');
@@ -134,6 +141,23 @@ Route::middleware('auth')->prefix('dashboard')->name('portal.')->group(function 
         ->middleware('role:dosen')
         ->name('submissions.schedules.store');
 
+    // Super admin: tambah / ubah pertemuan kapan saja (juga setelah Approved)
+    Route::post('/pengajuan/{id}/jadwal-admin', [PortalController::class, 'storeAdminSchedule'])
+        ->middleware('role:super_admin')
+        ->name('submissions.schedules.admin-store');
+
+    Route::put('/pengajuan/{id}/jadwal/{schedule}', [PortalController::class, 'updateSchedule'])
+        ->middleware('role:super_admin')
+        ->name('submissions.schedules.update');
+
+    Route::post('/pengajuan/{id}/jadwal-selesai', [PortalController::class, 'finalizeMeetings'])
+        ->middleware('role:dosen')
+        ->name('submissions.meetings.finalize');
+
+    Route::post('/pengajuan/{id}/jadwal-buka', [PortalController::class, 'reopenMeetings'])
+        ->middleware('role:dosen')
+        ->name('submissions.meetings.reopen');
+
     Route::post('/pengajuan/{id}/rps', [PortalController::class, 'storeRps'])
         ->middleware('role:dosen')
         ->name('submissions.rps.store');
@@ -150,8 +174,13 @@ Route::middleware('auth')->prefix('dashboard')->name('portal.')->group(function 
         ->middleware('role:dosen')
         ->name('submissions.evaluation.store');
 
+    // Data master: Kaprodi (diambil dari akun role kaprodi)
+    Route::get('/data-kaprodi', [PortalController::class, 'kaprodiDirectory'])
+        ->middleware('role:super_admin')
+        ->name('kaprodi.directory');
+
     // Data master
-    Route::get('/data/{type}', [PortalController::class, 'directory'])
+    Route::get('/data/{type}',[PortalController::class, 'directory'])
         ->middleware('role:super_admin,admin_pijar_suar,admin_kerma')
         ->name('directory');
 

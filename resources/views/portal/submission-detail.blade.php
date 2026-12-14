@@ -16,6 +16,9 @@
 
     <h1 class="title">{{ $item->course_name }}</h1>
 
+    {{-- PROGRESS PENGAJUAN (semua role) --}}
+    @include('portal.partials.progress-stepper', ['progress' => $progress])
+
     {{-- DETAIL PENGAJUAN --}}
     <section class="panel">
         <div class="form-grid">
@@ -43,6 +46,23 @@
             <div>
                 <small class="muted">Semester mahasiswa</small>
                 <p><strong>{{ $item->class_semester ? 'Semester ' . $item->class_semester : '—' }}</strong></p>
+            </div>
+
+            <div>
+                <small class="muted">Perkiraan jadwal</small>
+                <p>
+                    <strong>
+                        @if($item->estimated_schedule)
+                            @php
+                                $tglMulai = \Carbon\Carbon::parse($item->estimated_schedule)->format('d/m/Y');
+                                $tglSelesai = \Carbon\Carbon::parse($item->estimated_schedule_end ?? $item->estimated_schedule)->format('d/m/Y');
+                            @endphp
+                            {{ $tglMulai === $tglSelesai ? $tglMulai : $tglMulai . ' s.d. ' . $tglSelesai }}
+                        @else
+                            —
+                        @endif
+                    </strong>
+                </p>
             </div>
         </div>
     </section>
@@ -104,6 +124,19 @@
                                 @endif
                             </div>
 
+                            <div style="margin-top:2px;">
+                                @if(!empty($p->whatsapp))
+                                    <a href="https://wa.me/{{ $p->whatsapp }}"
+                                       target="_blank"
+                                       rel="noopener noreferrer"
+                                       style="font-size:.9rem;">
+                                        WhatsApp: +{{ $p->whatsapp }}
+                                    </a>
+                                @else
+                                    <small class="muted">WhatsApp: belum diisi</small>
+                                @endif
+                            </div>
+
                             @if(in_array($role, ['super_admin', 'admin_pijar_suar', 'admin_kerma', 'dosen']))
                                 <div style="margin-top:4px;">
                                     <small class="muted">Link presensi</small>
@@ -153,13 +186,7 @@
                  @if($isRevision) hidden @endif>
 
             {{-- PENUGASAN PRAKTISI --}}
-            @if(
-                !$isRevision
-                && (
-                    $isApproved
-                    || $role === 'super_admin'
-                )
-            )
+            @if(!$isRevision && $status !== 'rejected')
                 <form class="panel"
                       method="post"
                       action="{{ route('portal.submissions.assign', $item->id) }}">
@@ -183,7 +210,7 @@
             @endif
 
             {{-- PENUGASAN MITRA --}}
-            @if($isApproved)
+            @if(!$isRevision && $status !== 'rejected')
                 <form class="panel"
                       method="post"
                       action="{{ route('portal.submissions.assign', $item->id) }}">
@@ -214,14 +241,19 @@
 
     @php
         $canDecide = in_array($role, ['super_admin', 'admin_pijar_suar']);
-        // Dosen pengampu mengisi jadwal & RPS mini sendiri setelah pengajuan disetujui
-        $isLecturer = $role === 'dosen' && $isApproved;
-        $canEditMeeting = $canDecide || $isLecturer;
-        $meetingFormId = $canDecide ? 'decision-form' : 'lecturer-meeting-form';
+        // Pertemuan & RPS mini diisi dosen pengampu SEBELUM disetujui,
+        // sampai dosen menekan "Selesai menentukan pertemuan praktisi"
+        $isFinalized = !empty($item->meetings_finalized_at);
+        $isClosed = $isApproved || $status === 'rejected';
+        $isLecturer = $role === 'dosen' && !$isClosed && !$isFinalized;
+        // Super admin boleh menambah/mengubah pertemuan kapan saja (termasuk setelah Approved)
+        $isScheduleAdmin = $role === 'super_admin';
+        $canEditMeeting = $isLecturer || $isScheduleAdmin;
+        $meetingFormId = $isScheduleAdmin ? 'admin-meeting-form' : 'lecturer-meeting-form';
     @endphp
 
     {{-- RPS MINI --}}
-    @if($isApproved)
+    @if($isApproved || $role === 'dosen' || $rps->isNotEmpty())
         <section class="panel">
             <h3>RPS Mini</h3>
             <p class="muted">Rencana pembelajaran untuk pertemuan yang melibatkan praktisi, diisi dosen pengampu.</p>
@@ -325,10 +357,20 @@
     @endif
 
         {{-- JADWAL PERTEMUAN PRAKTISI --}}
-    @if($isApproved || $canDecide)
+    @if(true)
         <section class="panel">
             <h3>Jadwal Pertemuan Praktisi</h3>
-            <p class="muted">Pertemuan di sini otomatis tampil di Jadwal Perkuliahan untuk semua role.</p>
+            <p class="muted">Pertemuan ditentukan dosen bersama praktisi (hasil musyawarah RPS mini) sebelum pengajuan disetujui, lalu tampil di Jadwal Perkuliahan setelah Approved.</p>
+
+            @if(!$isClosed)
+                <p style="margin:6px 0;">
+                    @if($isFinalized)
+                        <strong>✔ Dosen sudah menyelesaikan penentuan pertemuan.</strong>
+                    @else
+                        <strong>Dosen belum menyelesaikan penentuan pertemuan.</strong>
+                    @endif
+                </p>
+            @endif
 
             @forelse($schedules as $s)
                 <div style="display:flex; align-items:center; gap:8px; margin:4px 0;">
@@ -348,6 +390,84 @@
                         </form>
                     @endif
                 </div>
+
+                {{-- Super admin: ubah pertemuan (mis. libur, dipindah ke hari lain) --}}
+                @if($isScheduleAdmin)
+                    @php
+                        $editBag = $errors->getBag('edit_' . $s->id);
+                        preg_match('/(\d{1,2}[:.]\d{2})\s*[-–]\s*(\d{1,2}[:.]\d{2})/u', (string) $s->time, $tm);
+                        $fixTime = fn ($t) => str_pad(str_replace('.', ':', $t), 5, '0', STR_PAD_LEFT);
+                        $sStart = isset($tm[1]) ? $fixTime($tm[1]) : '09:00';
+                        $sEnd = isset($tm[2]) ? $fixTime($tm[2]) : '11:00';
+                        $editEnds = [];
+                        for ($m = 8 * 60; $m <= 17 * 60; $m += 30) {
+                            $editEnds[] = sprintf('%02d:%02d', intdiv($m, 60), $m % 60);
+                        }
+                    @endphp
+
+                    <details style="margin:0 0 10px 0" @if($editBag->any()) open @endif>
+                        <summary class="muted" style="cursor:pointer">Ubah pertemuan ini</summary>
+
+                        <form method="post"
+                              class="form-grid"
+                              style="margin-top:10px"
+                              action="{{ route('portal.submissions.schedules.update', [$item->id, $s->id]) }}">
+                            @csrf
+                            @method('PUT')
+
+                            @if($editBag->any())
+                                <div class="wide" style="color:#b42318">
+                                    @foreach($editBag->all() as $msg)
+                                        <div>{{ $msg }}</div>
+                                    @endforeach
+                                </div>
+                            @endif
+
+                            <label class="wide">
+                                <span>Judul pertemuan</span>
+                                <input class="input" type="text" name="title" maxlength="150" value="{{ $s->title }}">
+                            </label>
+
+                            <label>
+                                <span>Tanggal</span>
+                                <input class="input" type="date" name="date" value="{{ substr((string) $s->date, 0, 10) }}">
+                            </label>
+
+                            <label>
+                                <span>Lokasi</span>
+                                <select class="input" name="location">
+                                    @foreach($meetingRules['locations'] as $loc)
+                                        <option value="{{ $loc }}" @selected($s->location === $loc)>{{ $loc }}</option>
+                                    @endforeach
+                                </select>
+                            </label>
+
+                            <label>
+                                <span>Jam mulai</span>
+                                <select class="input" name="start_time">
+                                    @foreach($meetingRules['starts'] as $t)
+                                        <option value="{{ $t }}" @selected($t === $sStart)>{{ $t }}</option>
+                                    @endforeach
+                                </select>
+                            </label>
+
+                            <label>
+                                <span>Jam selesai</span>
+                                <select class="input" name="end_time">
+                                    @foreach($editEnds as $t)
+                                        <option value="{{ $t }}" @selected($t === $sEnd)>{{ $t }}</option>
+                                    @endforeach
+                                </select>
+                            </label>
+
+                            <div class="wide">
+                                <small class="muted">Durasi 1 sampai 3 jam. Pertemuan yang sudah punya presensi: tanggal dan jam tidak bisa diubah.</small>
+                                <br>
+                                <button class="btn primary" style="margin-top:8px">Simpan perubahan</button>
+                            </div>
+                        </form>
+                    </details>
+                @endif
             @empty
                 <p class="muted">Belum ada jadwal pertemuan.</p>
             @endforelse
@@ -372,13 +492,17 @@
                     <form id="lecturer-meeting-form" method="post" action="{{ route('portal.submissions.schedules.store', $item->id) }}">@csrf</form>
                 @endif
 
-                <div class="meeting-form" id="meeting-fields" @if($canDecide && old('approval_status', $status) === 'revision_required') hidden @endif>
+                @if($isScheduleAdmin)
+                    <form id="admin-meeting-form" method="post" action="{{ route('portal.submissions.schedules.admin-store', $item->id) }}">@csrf</form>
+                @endif
+
+                <div class="meeting-form" id="meeting-fields">
                     <p class="muted meeting-wide" style="margin:0">
-                        @if($canDecide)
-                            Isi lalu tekan <strong>Simpan keputusan</strong> dengan keputusan Approved.
-                            Kosongkan kalau tidak ingin menambah pertemuan.
+                        @if($isScheduleAdmin)
+                            Tambah pertemuan baru. Super admin bisa menambah dan mengubah pertemuan kapan saja,
+                            termasuk setelah Approved. Dosen dan kaprodi mendapat notifikasi saat jadwal berubah.
                         @else
-                            Tambahkan pertemuan bersama praktisi. Pertemuan langsung tampil di Jadwal Perkuliahan.
+                            Tambahkan pertemuan bersama praktisi. Pertemuan tampil di Jadwal Perkuliahan setelah pengajuan disetujui.
                         @endif
                     </p>
 
@@ -446,9 +570,9 @@
                         <small class="muted">Durasi 1 sampai 3 jam, tiap 30 menit.</small>
                     </div>
 
-                    @if($isLecturer)
+                    @if($canEditMeeting)
                         <div class="meeting-wide">
-                            <button class="btn primary" form="lecturer-meeting-form" style="width:100%;padding:14px">Tambah Pertemuan</button>
+                            <button class="btn primary" form="{{ $meetingFormId }}" style="width:100%;padding:14px">Tambah Pertemuan</button>
                         </div>
                     @endif
                 </div>
@@ -632,6 +756,28 @@
                     })();
                 </script>
             @endif
+
+            {{-- Tombol selesai / buka kembali (dosen pengampu, sebelum disetujui) --}}
+            @if($role === 'dosen' && !$isClosed)
+                <div style="margin-top:18px;">
+                    @if($isFinalized)
+                        <form method="post" action="{{ route('portal.submissions.meetings.reopen', $item->id) }}">
+                            @csrf
+                            <button class="btn">Buka kembali</button>
+                        </form>
+                    @else
+                        <form method="post"
+                              action="{{ route('portal.submissions.meetings.finalize', $item->id) }}"
+                              onsubmit="return confirm('Yakin pertemuan praktisi sudah final? Setelah ini pertemuan dan RPS mini terkunci sampai Anda membukanya kembali.')">
+                            @csrf
+                            <button class="btn primary" style="width:100%;padding:14px">
+                                Selesai menentukan pertemuan praktisi
+                            </button>
+                        </form>
+                        <small class="muted">Tekan setelah semua pertemuan dan RPS mini selesai disepakati bersama praktisi.</small>
+                    @endif
+                </div>
+            @endif
         </section>
     @endif
 
@@ -643,6 +789,17 @@
               action="{{ route('portal.submissions.decide', $item->id) }}">
             @csrf
             @method('PATCH')
+
+            @if($role === 'super_admin' && !$isApproved)
+                <div class="wide">
+                    <small class="muted">Syarat sebelum bisa Approved</small>
+                    <ul style="margin:6px 0 0; padding-left:18px;">
+                        @foreach($approvalChecklist as $c)
+                            <li>{{ $c['ok'] ? '✔' : '✘' }} {{ $c['label'] }}</li>
+                        @endforeach
+                    </ul>
+                </div>
+            @endif
 
             <label>
                 <span>Keputusan</span>
@@ -732,10 +889,6 @@
                     assignmentSection.hidden = isRevision;
                 }
 
-                const meetingFields = document.getElementById('meeting-fields');
-                if (meetingFields) {
-                    meetingFields.hidden = isRevision;
-                }
             }
 
             if (decisionSelect) {

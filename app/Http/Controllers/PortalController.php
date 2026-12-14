@@ -3,7 +3,9 @@
 namespace App\Http\Controllers;
 
 use App\Http\Controllers\Concerns\ScopesByRole;
+use App\Support\Notifier;
 use App\Support\SubmissionCompletion;
+use App\Support\SubmissionProgress;
 use App\Models\AcademicPeriod;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -30,7 +32,7 @@ class PortalController extends Controller
 
     private const DIRECTORY_ROLES = [
         'lecturers'     => ['super_admin', 'admin_pijar_suar'],
-        'practitioners' => ['super_admin', 'admin_pijar_suar'],
+        'practitioners' => ['super_admin', 'admin_pijar_suar', 'admin_kerma'],
         'partners'      => ['super_admin', 'admin_kerma'],
         'study_programs' => ['super_admin', 'admin_pijar_suar'],
     ];
@@ -50,6 +52,7 @@ class PortalController extends Controller
             'qualification' => 'Kualifikasi',
             'expertise' => 'Keahlian',
             'contact' => 'Kontak',
+            'whatsapp' => 'WhatsApp',
         ],
         'partners' => [
             'name' => 'Nama Mitra',
@@ -93,10 +96,8 @@ class PortalController extends Controller
             $request
         );
 
-        // Admin Kerma hanya dapat melihat pengajuan yang disetujui
-        if ($request->user()->role === 'admin_kerma') {
-            $baseQuery->where('approval_status', 'approved');
-        }
+        // Admin Kerma melihat semua pengajuan, karena praktisi dan mitra
+        // ditentukan sebelum super admin meng-approve.
 
         // Filter periode akademik (bawaan: semua periode)
         $periodId = AcademicPeriod::resolveFilter($request->query('period'), false);
@@ -243,9 +244,14 @@ class PortalController extends Controller
             'practitioner_competency' => 'nullable',
             'practitioner_qualification' => 'nullable',
             'partner_needs' => 'nullable',
-            'estimated_schedule' => 'nullable|date',
+            // Rentang tanggal: tanggal selesai boleh kosong (artinya hanya 1 hari)
+            'estimated_schedule' => 'nullable|required_with:estimated_schedule_end|date',
+            'estimated_schedule_end' => 'nullable|date|after_or_equal:estimated_schedule',
             'notes' => 'nullable',
             'drive_link' => 'nullable|url|max:2048',
+        ], [
+            'estimated_schedule.required_with' => 'Isi tanggal mulai jika tanggal selesai diisi.',
+            'estimated_schedule_end.after_or_equal' => 'Tanggal selesai tidak boleh sebelum tanggal mulai.',
         ]);
 
         // Mengambil data mata kuliah yang dipilih
@@ -264,6 +270,20 @@ class PortalController extends Controller
         $d['credits'] = $course->credits;
         $d['study_program'] = $user->study_program;
 
+        // Tanggal selesai kosong = hanya satu hari
+        if (!empty($d['estimated_schedule'])) {
+            $d['estimated_schedule_end'] = $d['estimated_schedule_end'] ?: $d['estimated_schedule'];
+
+            $this->ensureNoDateClash(
+                $course->course_code,
+                $user->study_program,
+                (int) $d['class_semester'],
+                (int) $d['academic_period_id'],
+                $d['estimated_schedule'],
+                $d['estimated_schedule_end']
+            );
+        }
+
         $d += [
             'code' => 'SUB-' . now()->format('YmdHis'),
             'approval_status' => 'submitted',
@@ -274,7 +294,24 @@ class PortalController extends Controller
             'updated_at' => now(),
         ];
 
-        DB::table('submissions')->insert($d);
+        $submissionId = DB::table('submissions')->insertGetId($d);
+
+        // Notifikasi: dosen terkait, admin kerma, super admin, admin pijar_suar
+        $lecturerName = DB::table('lecturers')->where('id', $d['lecturer_id'])->value('name');
+
+        Notifier::send(
+            array_merge(
+                Notifier::lecturerUserIds((int) $d['lecturer_id']),
+                Notifier::roleUserIds(['admin_kerma', 'super_admin', 'admin_pijar_suar'])
+            ),
+            'submission_new',
+            "Pengajuan baru: {$d['course_name']}",
+            "{$user->name} mengajukan {$d['program_type']} untuk {$d['course_name']} "
+                . "(semester {$d['class_semester']}), dosen {$lecturerName}.",
+            route('portal.submissions.show', $submissionId),
+            $submissionId,
+            $user->id
+        );
 
         return redirect()->route('portal.submissions')
             ->with('success', 'Pengajuan berhasil dikirim.');
@@ -296,6 +333,7 @@ class PortalController extends Controller
             ->get([
                 'practitioners.id',
                 'practitioners.name',
+                'practitioners.whatsapp',
                 'submission_practitioner.id as link_id',
                 'submission_practitioner.token',
             ]);
@@ -317,6 +355,12 @@ class PortalController extends Controller
             'assignedPractitioners' => $assignedPractitioners,
             'assignedPartner' => $assignedPartner,
             'evaluatedLinks' => $evaluatedLinks,
+
+            // Syarat approve (ditampilkan ke super admin)
+            'approvalChecklist' => $this->approvalChecklist($id),
+
+            // Progress 5 langkah (ditampilkan ke semua role)
+            'progress' => SubmissionProgress::for($item),
 
             // Aturan jam untuk dropdown pertemuan
             'meetingRules' => [
@@ -373,29 +417,49 @@ class PortalController extends Controller
         $submission = DB::table('submissions')->find($id);
         abort_unless($submission, 404);
 
-        // Pertemuan (opsional) ikut disimpan lewat tombol yang sama, hanya kalau keputusannya Approved
-        $meeting = $data['approval_status'] === 'approved'
-            ? $this->meetingFromRequest($request, $submission)
-            : null;
+        // Super admin baru boleh Approve kalau praktisi, jadwal pertemuan,
+        // dan konfirmasi "selesai" dari dosen sudah lengkap. Revision Required bebas.
+        if ($data['approval_status'] === 'approved' && $request->user()->role === 'super_admin') {
+            $missing = collect($this->approvalChecklist($id))
+                ->where('ok', false)
+                ->pluck('label');
 
-        DB::transaction(function () use ($id, $data, $request, $meeting) {
-            DB::table('submissions')
-                ->where('id', $id)
-                ->update($data + [
-                    'decided_by' => $request->user()->id,
-                    'decided_at' => now(),
-                    'updated_at' => now(),
+            if ($missing->isNotEmpty()) {
+                throw ValidationException::withMessages([
+                    'approval_status' => 'Belum bisa di-approve. Yang masih kurang: ' . $missing->implode('; ') . '.',
                 ]);
-
-            if ($meeting) {
-                DB::table('schedules')->insert($meeting);
             }
-        });
+        }
 
-        return back()->with(
-            'success',
-            $meeting ? 'Keputusan dan pertemuan tersimpan.' : 'Keputusan tersimpan.'
+        $update = $data + [
+            'decided_by' => $request->user()->id,
+            'decided_at' => now(),
+            'updated_at' => now(),
+        ];
+
+        // Dikembalikan untuk revisi: kunci "selesai" dibuka lagi supaya dosen bisa memperbaiki pertemuan
+        if ($data['approval_status'] === 'revision_required') {
+            $update['meetings_finalized_at'] = null;
+        }
+
+        DB::table('submissions')->where('id', $id)->update($update);
+
+        // Notifikasi ke kaprodi pembuat dan dosen terkait
+        $approvedNow = $data['approval_status'] === 'approved';
+
+        Notifier::send(
+            array_merge([(int) $submission->submitted_by], Notifier::lecturerUserIds((int) $submission->lecturer_id)),
+            'decision',
+            ($approvedNow ? 'Pengajuan disetujui: ' : 'Pengajuan perlu revisi: ') . $submission->course_name,
+            $approvedNow
+                ? "Pengajuan {$submission->code} sudah disetujui super admin."
+                : "Catatan: " . ($data['decision_note'] ?? '-'),
+            route('portal.submissions.show', $id),
+            $id,
+            $request->user()->id
         );
+
+        return back()->with('success', 'Keputusan tersimpan.');
     }
 
         public function assign(Request $request, int $id)
@@ -407,17 +471,12 @@ class PortalController extends Controller
 
         $submission = DB::table('submissions')->find($id);
 
-        // Superadmin boleh menugaskan praktisi sebelum pengajuan Approved
-        $canAssignBeforeApproval =
-            $request->user()->role === 'super_admin'
-            && $data['kind'] === 'practitioner';
-
+        // Praktisi dan mitra bisa ditugaskan sebelum Approved (supaya super admin bisa approve),
+        // kecuali pengajuan sedang direvisi atau ditolak
         abort_unless(
-            $submission && (
-                $submission->approval_status === 'approved'
-                || $canAssignBeforeApproval
-            ),
-            422
+            $submission && !in_array($submission->approval_status, ['revision_required', 'rejected'], true),
+            422,
+            'Praktisi dan mitra tidak bisa ditugaskan pada pengajuan yang sedang direvisi atau ditolak.'
         );
 
         $table = $data['kind'] === 'practitioner'
@@ -453,6 +512,23 @@ class PortalController extends Controller
                 'updated_at' => now(),
             ]);
 
+            $practitionerName = DB::table('practitioners')->where('id', $data['assignee_id'])->value('name');
+
+            Notifier::send(
+                Notifier::lecturerUserIds((int) $submission->lecturer_id),
+                'assigned',
+                "Praktisi ditugaskan: {$submission->course_name}",
+                "{$practitionerName} ditugaskan sebagai praktisi. Susun pertemuan dan RPS mini bersama praktisi.",
+                route('portal.submissions.show', $id),
+                $id,
+                $request->user()->id
+            );
+
+            // Praktisi pertama = satu syarat approve terpenuhi
+            if (DB::table('submission_practitioner')->where('submission_id', $id)->count() === 1) {
+                $this->notifyChecklistProgress($request, $id, 'praktisi sudah ditentukan');
+            }
+
             return back()->with('success', 'Praktisi ditambahkan.');
         }
 
@@ -462,6 +538,21 @@ class PortalController extends Controller
             'partner_status' => 'assigned',
             'updated_at' => now(),
         ]);
+
+        $partnerName = DB::table('partners')->where('id', $data['assignee_id'])->value('name');
+
+        Notifier::send(
+            array_merge(
+                Notifier::lecturerUserIds((int) $submission->lecturer_id),
+                Notifier::roleUserIds(['super_admin'])
+            ),
+            'assigned',
+            "Mitra ditugaskan: {$submission->course_name}",
+            "{$partnerName} ditugaskan sebagai mitra.",
+            route('portal.submissions.show', $id),
+            $id,
+            $request->user()->id
+        );
 
         return back()->with('success', 'Penugasan tersimpan.');
     }
@@ -491,11 +582,76 @@ class PortalController extends Controller
     }
 
     /**
-     * Data pertemuan dari form keputusan, sudah divalidasi dan siap disimpan.
+     * Blok rentang tanggal yang bertabrakan: mata kuliah yang sama + semester yang sama
+     * + periode akademik yang sama (PIJAR dan SUAR dianggap saling bentrok).
+     * Pengajuan yang Rejected atau Revision Required tidak ikut dihitung.
+     */
+    private function ensureNoDateClash(
+        string $courseCode,
+        string $studyProgram,
+        int $semester,
+        int $periodId,
+        string $start,
+        string $end
+    ): void {
+        $clash = DB::table('submissions')
+            ->where('course_code', $courseCode)
+            ->where('study_program', $studyProgram)
+            ->where('class_semester', $semester)
+            ->where('academic_period_id', $periodId)
+            ->whereNotIn('approval_status', ['rejected', 'revision_required'])
+            ->whereNotNull('estimated_schedule')
+            ->whereDate('estimated_schedule', '<=', $end)
+            ->whereRaw('DATE(COALESCE(estimated_schedule_end, estimated_schedule)) >= ?', [$start])
+            ->first(['code', 'course_name', 'class_semester', 'estimated_schedule', 'estimated_schedule_end']);
+
+        if (!$clash) {
+            return;
+        }
+
+        $from = \Carbon\Carbon::parse($clash->estimated_schedule)->format('d/m/Y');
+        $to = \Carbon\Carbon::parse($clash->estimated_schedule_end ?? $clash->estimated_schedule)->format('d/m/Y');
+        $range = $from === $to ? $from : "{$from} s.d. {$to}";
+
+        throw ValidationException::withMessages([
+            'estimated_schedule' => "Tanggal ini sudah diisi oleh pengajuan {$clash->code} untuk mata kuliah "
+                . "{$clash->course_name} semester {$clash->class_semester} ({$range}). "
+                . 'Pilih rentang tanggal lain agar jadwal dosen tidak bertabrakan.',
+        ]);
+    }
+
+    /** Syarat agar super admin boleh meng-approve pengajuan. */
+    private function approvalChecklist(int $submissionId): array
+    {
+        $submission = DB::table('submissions')->find($submissionId);
+
+        return [
+            [
+                'label' => 'Minimal 1 praktisi sudah ditentukan (oleh admin kerma)',
+                'ok' => DB::table('submission_practitioner')->where('submission_id', $submissionId)->exists(),
+            ],
+            [
+                'label' => 'Minimal 1 jadwal pertemuan praktisi sudah ada',
+                'ok' => DB::table('schedules')->where('submission_id', $submissionId)->exists(),
+            ],
+            [
+                'label' => 'Dosen sudah menekan "Selesai menentukan pertemuan praktisi"',
+                'ok' => !empty($submission->meetings_finalized_at),
+            ],
+        ];
+    }
+
+    /**
+     * Data pertemuan dari form dosen, sudah divalidasi dan siap disimpan.
      * Null kalau kolom pertemuan tidak diisi. Gagal validasi melempar ValidationException
      * (otomatis kembali ke halaman dengan pesan error).
      */
-    private function meetingFromRequest(Request $request, object $submission): ?array
+    private function meetingFromRequest(
+        Request $request,
+        object $submission,
+        ?int $ignoreScheduleId = null,
+        bool $allowPastDate = false
+    ): ?array
     {
         if (!$request->filled('date') && !$request->filled('location') && !$request->filled('title')) {
             return null;
@@ -503,7 +659,10 @@ class PortalController extends Controller
 
         $data = $request->validate([
             'title'      => ['nullable', 'string', 'max:150'],
-            'date'       => ['required', 'date_format:Y-m-d', 'after_or_equal:today'],
+            'date'       => array_merge(
+                ['required', 'date_format:Y-m-d'],
+                $allowPastDate ? [] : ['after_or_equal:today']
+            ),
             'start_time' => ['required', Rule::in($this->meetingStartSlots())],
             'end_time'   => ['required', 'date_format:H:i'],
             'location'   => ['required', Rule::in(self::MEETING_LOCATIONS)],
@@ -525,14 +684,15 @@ class PortalController extends Controller
         }
 
         // Tidak boleh bentrok: pertemuan lain di pengajuan ini pada jam yang beririsan,
-        // atau pengajuan lain yang disetujui di ruangan yang sama pada jam yang beririsan
+        // atau pengajuan lain (belum ditolak/direvisi) di ruangan yang sama pada jam yang beririsan
         $bentrok = DB::table('schedules')
             ->join('submissions', 'submissions.id', '=', 'schedules.submission_id')
             ->whereDate('schedules.date', $data['date'])
+            ->when($ignoreScheduleId, fn ($q) => $q->where('schedules.id', '!=', $ignoreScheduleId))
             ->where(function ($q) use ($submission, $data) {
                 $q->where('schedules.submission_id', $submission->id)
                     ->orWhere(function ($q) use ($data) {
-                        $q->where('submissions.approval_status', 'approved')
+                        $q->whereNotIn('submissions.approval_status', ['rejected', 'revision_required'])
                             ->where('schedules.location', $data['location']);
                     });
             })
@@ -550,7 +710,8 @@ class PortalController extends Controller
         }
 
         // Aturan SOP PIJAR: satu MK maksimal 7 pertemuan praktisi
-        if ($submission->program_type === 'PIJAR'
+        if ($ignoreScheduleId === null
+            && $submission->program_type === 'PIJAR'
             && DB::table('schedules')->where('submission_id', $submission->id)->count() >= 7) {
             throw ValidationException::withMessages([
                 'date' => 'Satu MK PIJAR maksimal 7 pertemuan praktisi.',
@@ -573,27 +734,79 @@ class PortalController extends Controller
         ];
     }
 
-    /** Pengajuan milik dosen yang login dan sudah disetujui (untuk jadwal & RPS mini). */
-    private function ownApprovedSubmission(Request $request, int $id): object
+    /**
+     * Pengajuan milik dosen yang login, untuk mengisi pertemuan dan RPS mini.
+     * Hanya bisa SEBELUM disetujui dan sebelum dosen menekan "Selesai menentukan pertemuan".
+     */
+    private function ownEditableSubmission(Request $request, int $id): object
     {
         $submission = $this->scopedByRole(DB::table('submissions'), $request)
             ->where('id', $id)
             ->first();
 
         abort_unless($submission, 404);
-        abort_unless(
-            $submission->approval_status === 'approved',
+        abort_if(
+            in_array($submission->approval_status, ['approved', 'rejected'], true),
             422,
-            'Jadwal dan RPS mini hanya bisa diisi setelah pengajuan disetujui.'
+            'Pertemuan dan RPS mini hanya bisa diubah sebelum pengajuan disetujui.'
+        );
+        abort_if(
+            !empty($submission->meetings_finalized_at),
+            422,
+            'Pertemuan sudah dinyatakan selesai. Tekan "Buka kembali" dulu kalau ingin mengubahnya.'
         );
 
         return $submission;
     }
 
+    /** Dosen menyatakan penentuan pertemuan praktisi (hasil musyawarah RPS mini) sudah selesai. */
+    public function finalizeMeetings(Request $request, int $id)
+    {
+        $this->ownEditableSubmission($request, $id);
+
+        if (!DB::table('schedules')->where('submission_id', $id)->exists()) {
+            return back()->withErrors([
+                'date' => 'Tambahkan minimal 1 jadwal pertemuan sebelum menekan Selesai.',
+            ]);
+        }
+
+        DB::table('submissions')->where('id', $id)->update([
+            'meetings_finalized_at' => now(),
+            'updated_at' => now(),
+        ]);
+
+        $this->audit($request, 'update', 'submissions', "Dosen menyelesaikan penentuan pertemuan pengajuan #{$id}");
+        $this->notifyChecklistProgress($request, $id, 'dosen menyelesaikan penentuan pertemuan');
+
+        return back()->with('success', 'Penentuan pertemuan ditandai selesai. Pengajuan siap ditinjau super admin.');
+    }
+
+    /** Dosen membuka kembali penentuan pertemuan (selama belum disetujui). */
+    public function reopenMeetings(Request $request, int $id)
+    {
+        $submission = $this->scopedByRole(DB::table('submissions'), $request)
+            ->where('id', $id)
+            ->first();
+
+        abort_unless($submission, 404);
+        abort_if(
+            in_array($submission->approval_status, ['approved', 'rejected'], true),
+            422,
+            'Pengajuan yang sudah diputuskan tidak bisa dibuka kembali.'
+        );
+
+        DB::table('submissions')->where('id', $id)->update([
+            'meetings_finalized_at' => null,
+            'updated_at' => now(),
+        ]);
+
+        return back()->with('success', 'Penentuan pertemuan dibuka kembali.');
+    }
+
     /** Dosen menambah pertemuan sendiri; aturan sama dengan form super admin. */
     public function storeLecturerSchedule(Request $request, int $id)
     {
-        $submission = $this->ownApprovedSubmission($request, $id);
+        $submission = $this->ownEditableSubmission($request, $id);
 
         $meeting = $this->meetingFromRequest($request, $submission);
 
@@ -606,13 +819,141 @@ class PortalController extends Controller
         DB::table('schedules')->insert($meeting);
         $this->audit($request, 'create', 'schedules', "Pertemuan ditambahkan dosen untuk pengajuan #{$id}");
 
+        // Jadwal pertama = satu syarat approve terpenuhi
+        if (DB::table('schedules')->where('submission_id', $id)->count() === 1) {
+            $this->notifyChecklistProgress($request, $id, 'jadwal pertemuan sudah ada');
+        }
+
         return back()->with('success', 'Pertemuan ditambahkan.');
+    }
+
+    /** Super admin menambah pertemuan kapan saja (termasuk setelah Approved). */
+    public function storeAdminSchedule(Request $request, int $id)
+    {
+        $submission = DB::table('submissions')->find($id);
+        abort_unless($submission, 404);
+
+        $meeting = $this->meetingFromRequest($request, $submission);
+
+        if (!$meeting) {
+            return back()->withInput()->withErrors([
+                'date' => 'Isi tanggal dan lokasi pertemuan.',
+            ]);
+        }
+
+        DB::table('schedules')->insert($meeting);
+        $this->audit($request, 'create', 'schedules', "Pertemuan ditambahkan super admin untuk pengajuan #{$id}");
+        $this->notifyScheduleChange($request, $submission, 'Pertemuan ditambahkan: ' . $this->meetingLabel($meeting));
+
+        return back()->with('success', 'Pertemuan ditambahkan.');
+    }
+
+    /** Super admin mengubah pertemuan (mis. hari libur, pindah ke hari lain). */
+    public function updateSchedule(Request $request, int $id, int $schedule)
+    {
+        $submission = DB::table('submissions')->find($id);
+        abort_unless($submission, 404);
+
+        $row = DB::table('schedules')
+            ->where('id', $schedule)
+            ->where('submission_id', $id)
+            ->first();
+        abort_unless($row, 404);
+
+        $bag = 'edit_' . $schedule;
+        $oldDate = substr((string) $row->date, 0, 10);
+
+        try {
+            // Tanggal yang tidak diubah boleh tanggal lampau (mis. hanya ganti judul/lokasi)
+            $meeting = $this->meetingFromRequest(
+                $request,
+                $submission,
+                $schedule,
+                $request->input('date') === $oldDate
+            );
+        } catch (ValidationException $e) {
+            return back()->withErrors($e->errors(), $bag);
+        }
+
+        if (!$meeting) {
+            return back()->withErrors(['date' => 'Isi tanggal dan lokasi pertemuan.'], $bag);
+        }
+
+        // Pertemuan yang sudah punya presensi: tanggal dan jam dikunci
+        if (DB::table('attendances')->where('schedule_id', $schedule)->exists()
+            && ($meeting['date'] !== $oldDate || $meeting['time'] !== $row->time)) {
+            return back()->withErrors([
+                'date' => 'Pertemuan ini sudah punya data presensi, tanggal dan jam tidak bisa diubah (judul dan lokasi masih bisa).',
+            ], $bag);
+        }
+
+        $before = $this->meetingLabel((array) $row);
+
+        DB::table('schedules')->where('id', $schedule)->update(
+            collect($meeting)->only(['title', 'date', 'time', 'location'])->all()
+            + ['updated_at' => now()]
+        );
+
+        $this->audit($request, 'update', 'schedules', "Pertemuan #{$schedule} pengajuan #{$id} diubah super admin");
+        $this->notifyScheduleChange(
+            $request,
+            $submission,
+            'Pertemuan diubah dari ' . $before . ' menjadi ' . $this->meetingLabel($meeting)
+        );
+
+        return back()->with('success', 'Pertemuan diperbarui.');
+    }
+
+    private function meetingLabel(array $m): string
+    {
+        return \Carbon\Carbon::parse($m['date'])->format('d/m/Y') . ', ' . $m['time'] . ', ' . $m['location'];
+    }
+
+    /** Beritahu dosen terkait dan kaprodi pembuat saat super admin mengubah jadwal. */
+    private function notifyScheduleChange(Request $request, object $submission, string $message): void
+    {
+        Notifier::send(
+            array_merge([(int) $submission->submitted_by], Notifier::lecturerUserIds((int) $submission->lecturer_id)),
+            'schedule_changed',
+            "Jadwal diubah: {$submission->course_name}",
+            $message,
+            route('portal.submissions.show', $submission->id),
+            (int) $submission->id,
+            $request->user()->id
+        );
+    }
+
+    /** Beritahu super admin: satu syarat approve baru terpenuhi, klik menuju form approval. */
+    private function notifyChecklistProgress(Request $request, int $id, string $justMet): void
+    {
+        $submission = DB::table('submissions')->find($id);
+
+        if (!$submission) {
+            return;
+        }
+
+        $checks = collect($this->approvalChecklist($id));
+        $ok = $checks->where('ok', true)->count();
+        $missing = $checks->where('ok', false)->pluck('label');
+
+        Notifier::send(
+            Notifier::roleUserIds(['super_admin']),
+            'checklist',
+            "Syarat approve {$ok}/{$checks->count()}: {$justMet}",
+            "{$submission->course_name} ({$submission->code}). "
+                . ($missing->isEmpty()
+                    ? 'Semua syarat lengkap, pengajuan siap di-approve.'
+                    : 'Masih kurang: ' . $missing->implode('; ') . '.'),
+            route('portal.submissions.show', $id) . '#decision-form',
+            $id,
+            $request->user()->id
+        );
     }
 
     /** Simpan satu baris RPS mini (baris pertemuan yang sama akan diperbarui). */
     public function storeRps(Request $request, int $id)
     {
-        $this->ownApprovedSubmission($request, $id);
+        $this->ownEditableSubmission($request, $id);
 
         $data = $request->validateWithBag('rps', [
             'meeting_no'        => ['required', 'integer', 'between:1,16'],
@@ -639,7 +980,7 @@ class PortalController extends Controller
 
     public function destroyRps(Request $request, int $id, int $row)
     {
-        $this->ownApprovedSubmission($request, $id);
+        $this->ownEditableSubmission($request, $id);
 
         $deleted = DB::table('submission_rps')
             ->where('id', $row)
@@ -659,6 +1000,15 @@ class PortalController extends Controller
 
         abort_unless($submission, 404);
 
+        // Dosen tidak bisa menghapus pertemuan setelah dikunci (selesai) atau disetujui
+        if ($request->user()->role === 'dosen'
+            && (!empty($submission->meetings_finalized_at)
+                || in_array($submission->approval_status, ['approved', 'rejected'], true))) {
+            return back()->withErrors([
+                'date' => 'Pertemuan sudah dikunci. Buka kembali dulu kalau ingin menghapusnya.',
+            ]);
+        }
+
             if (DB::table('attendances')->where('schedule_id', $schedule)->exists()) {
             return back()->withErrors([
                 'date' => 'Pertemuan ini sudah punya data presensi, tidak bisa dihapus.',
@@ -671,6 +1021,10 @@ class PortalController extends Controller
             ->delete();
 
         abort_unless($deleted, 404);
+
+        if ($request->user()->role === 'super_admin') {
+            $this->notifyScheduleChange($request, $submission, 'Satu pertemuan dihapus oleh super admin.');
+        }
 
         return back()->with('success', 'Pertemuan dihapus.');
     }
@@ -688,6 +1042,10 @@ class PortalController extends Controller
             'fields' => self::DIRECTORY_FIELDS[$type],
             'items' => DB::table($type)->orderBy('name')->get(),
         ];
+
+        if ($type === 'study_programs') {
+            $viewData['kaprodiOptions'] = $this->kaprodiAccounts();
+        }
 
         if ($type === 'lecturers') {
             // Mata kuliah per dosen (untuk kolom di tabel)
@@ -739,6 +1097,36 @@ class PortalController extends Controller
         return view('portal.directory', $viewData);
     }
 
+    /**
+     * Data Kaprodi (super admin).
+     * Kaprodi tersimpan sebagai akun users dengan role 'kaprodi', jadi daftar
+     * ini dibaca dari tabel users, dipasangkan dengan data Program Studi.
+     */
+    public function kaprodiDirectory(Request $request)
+    {
+        $items = DB::table('users')
+            ->where('role', 'kaprodi')
+            ->orderBy('study_program')
+            ->orderBy('name')
+            ->get();
+
+        $programs = DB::table('study_programs')->orderBy('name')->get()->keyBy('name');
+
+        // Program studi aktif yang belum punya akun kaprodi
+        $withoutKaprodi = $programs
+            ->filter(fn ($p) => $p->is_active)
+            ->reject(fn ($p) => $items->contains(
+                fn ($u) => $u->is_active && mb_strtolower((string) $u->study_program) === mb_strtolower($p->name)
+            ))
+            ->values();
+
+        return view('portal.kaprodi', [
+            'items' => $items,
+            'programs' => $programs,
+            'withoutKaprodi' => $withoutKaprodi,
+        ]);
+    }
+
     public function saveDirectory(Request $request, string $type, ?int $id = null)
     {
         $this->authorizeDirectory($request, $type);
@@ -749,7 +1137,13 @@ class PortalController extends Controller
                 : 'required|max:150',
             'code' => 'nullable|max:20',
             'faculty' => 'nullable|max:150',
-            'head_name' => 'nullable|max:150',
+            'head_name' => $type === 'study_programs'
+                ? ['nullable', 'max:150', Rule::in(array_filter([
+                    ...$this->kaprodiAccounts()->pluck('name')->all(),
+                    // isian lama (manual) yang sudah tersimpan tetap boleh dipertahankan
+                    $id ? DB::table('study_programs')->where('id', $id)->value('head_name') : null,
+                ]))]
+                : 'nullable|max:150',
             'institution' => 'nullable|max:150',
 
             'study_program' => $type === 'lecturers'
@@ -761,6 +1155,11 @@ class PortalController extends Controller
             'qualification' => 'nullable',
             'expertise' => 'nullable',
             'contact' => 'nullable|max:150',
+            'whatsapp' => [$type === 'practitioners' ? 'required' : 'nullable', 'max:30', function ($attribute, $value, $fail) {
+                if ($value !== null && $value !== '' && $this->normalizeWhatsapp($value) === null) {
+                    $fail('Nomor WhatsApp tidak valid. Contoh: 081234567890 atau +6281234567890.');
+                }
+            }],
             'industry' => 'nullable|max:150',
             'contact_name' => 'nullable|max:150',
             'account_password' => 'nullable|min:8',
@@ -773,7 +1172,13 @@ class PortalController extends Controller
         $validated = $request->validate($rules, [
             'course_ids.max' => 'Satu dosen maksimal mengampu 4 mata kuliah.',
             'name.unique' => 'Program studi dengan nama ini sudah ada.',
+            'whatsapp.required' => 'Nomor WhatsApp praktisi wajib diisi.',
         ]);
+
+        // Nomor WhatsApp disimpan seragam: format internasional tanpa +, contoh 6281234567890
+        if (array_key_exists('whatsapp', $validated)) {
+            $validated['whatsapp'] = $this->normalizeWhatsapp($validated['whatsapp'] ?? null);
+        }
 
         // Mata kuliah yang dipilih harus milik program studi dosen ini
         $courseIds = array_values(array_unique($validated['course_ids'] ?? []));
@@ -859,6 +1264,10 @@ class PortalController extends Controller
             $this->audit($request, 'create', $type, 'Data ditambahkan');
         }
 
+        if ($type === 'study_programs') {
+            $this->syncHeadNames();
+        }
+
         return redirect()->route('portal.directory', $type)
             ->with('success', 'Data berhasil disimpan.');
     }
@@ -884,6 +1293,10 @@ class PortalController extends Controller
             'fields' => self::DIRECTORY_FIELDS[$type],
             'account' => $account,
         ];
+
+        if ($type === 'study_programs') {
+            $viewData['kaprodiOptions'] = $this->kaprodiAccounts();
+        }
 
         if ($type === 'lecturers') {
             $viewData['courses'] = DB::table('courses')
@@ -1370,6 +1783,8 @@ class PortalController extends Controller
                     'updated_at' => now(),
                 ]);
             });
+
+            $this->syncHeadNames();
         } elseif ($type === 'master') {
             $data = $request->validate([
                 'category' => 'required',
@@ -1513,6 +1928,9 @@ class PortalController extends Controller
             $data + ['updated_at' => now()]
         );
 
+        // Nama/prodi/status Kaprodi bisa berubah: samakan Kaprodi di Program Studi
+        $this->syncHeadNames();
+
         // Simpan mata kuliah yang diampu dosen
         $lecturerIdForCourses = $data['lecturer_id'] ?? $existing->lecturer_id;
 
@@ -1556,6 +1974,8 @@ class PortalController extends Controller
             'updated_at' => now(),
         ]);
 
+        $this->syncHeadNames();
+
         $this->audit(
             $request,
             'update',
@@ -1591,6 +2011,16 @@ class PortalController extends Controller
 
         DB::transaction(function () use ($request, $user, $id) {
             DB::table('users')->where('id', $id)->delete();
+
+            // Kaprodi dihapus: kosongkan namanya di Program Studi, lalu cari penggantinya
+            if ($user->role === 'kaprodi' && $user->study_program) {
+                DB::table('study_programs')
+                    ->whereRaw('LOWER(name) = ?', [mb_strtolower($user->study_program)])
+                    ->where('head_name', $user->name)
+                    ->update(['head_name' => null, 'updated_at' => now()]);
+            }
+
+            $this->syncHeadNames();
 
             $this->audit(
                 $request,
@@ -1726,6 +2156,82 @@ class PortalController extends Controller
                 ]);
             }
         });
+    }
+
+    /**
+     * Ubah nomor WhatsApp ke format wa.me: angka saja, awalan kode negara tanpa + atau 0.
+     * 0812-3456-7890 / +62 812 3456 7890 / 62812... semuanya menjadi 6281234567890.
+     * Mengembalikan null kalau kosong atau tidak valid.
+     */
+    private function normalizeWhatsapp(?string $raw): ?string
+    {
+        $raw = trim((string) $raw);
+
+        if ($raw === '' || !preg_match('/^\+?[\d\s().-]+$/', $raw)) {
+            return null;
+        }
+
+        $international = str_starts_with($raw, '+');
+        $digits = preg_replace('/\D+/', '', $raw);
+
+        if (str_starts_with($digits, '00')) {
+            $digits = substr($digits, 2);
+            $international = true;
+        }
+
+        if (!$international) {
+            if (str_starts_with($digits, '0')) {
+                $digits = '62' . substr($digits, 1);
+            } elseif (str_starts_with($digits, '8')) {
+                $digits = '62' . $digits;
+            }
+        }
+
+        return preg_match('/^\d{9,15}$/', $digits) ? $digits : null;
+    }
+
+    /** Akun Kaprodi aktif: nama + program studi (untuk pilihan Kaprodi di Program Studi). */
+    private function kaprodiAccounts()
+    {
+        return DB::table('users')
+            ->where('role', 'kaprodi')
+            ->where('is_active', true)
+            ->orderBy('name')
+            ->get(['id', 'name', 'study_program']);
+    }
+
+    /**
+     * Samakan study_programs.head_name dengan akun Kaprodi.
+     * - Ada Kaprodi aktif di prodi itu dan head_name belum salah satu dari mereka: isi dengan yang pertama (urut nama).
+     * - Tidak ada Kaprodi aktif dan head_name masih nama akun Kaprodi (nonaktif) prodi itu: kosongkan.
+     * Isian manual lama yang tidak cocok dengan akun apa pun dibiarkan.
+     */
+    private function syncHeadNames(): void
+    {
+        $kaprodi = DB::table('users')
+            ->where('role', 'kaprodi')
+            ->whereNotNull('study_program')
+            ->get(['name', 'study_program', 'is_active'])
+            ->groupBy(fn ($u) => mb_strtolower($u->study_program));
+
+        foreach (DB::table('study_programs')->get() as $p) {
+            $accounts = $kaprodi[mb_strtolower($p->name)] ?? collect();
+            $active = $accounts->where('is_active', true)->sortBy('name')->pluck('name');
+
+            if ($active->isNotEmpty()) {
+                if (!$active->contains($p->head_name)) {
+                    DB::table('study_programs')->where('id', $p->id)->update([
+                        'head_name' => $active->first(),
+                        'updated_at' => now(),
+                    ]);
+                }
+            } elseif ($p->head_name !== null && $accounts->pluck('name')->contains($p->head_name)) {
+                DB::table('study_programs')->where('id', $p->id)->update([
+                    'head_name' => null,
+                    'updated_at' => now(),
+                ]);
+            }
+        }
     }
 
     private function authorizeDirectory(Request $request, string $type): void
