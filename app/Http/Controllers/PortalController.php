@@ -372,10 +372,11 @@ class PortalController extends Controller
             ],
 
             // RPS mini (diisi dosen pengampu)
-            'rps' => DB::table('submission_rps')
-                ->where('submission_id', $id)
-                ->orderBy('meeting_no')
-                ->get(),
+            'rps' => DB::table('submission_rps as r')
+                ->leftJoin('schedules as s', 's.id', '=', 'r.schedule_id')
+                ->where('r.submission_id', $id)
+                ->orderBy('r.meeting_no')
+                ->get(['r.*', 's.date', 's.time', 's.location']),
 
             // Jadwal pertemuan milik pengajuan ini
             'schedules' => DB::table('schedules')
@@ -764,9 +765,23 @@ class PortalController extends Controller
     {
         $this->ownEditableSubmission($request, $id);
 
-        if (!DB::table('schedules')->where('submission_id', $id)->exists()) {
+        $plans = DB::table('submission_rps')
+            ->where('submission_id', $id)
+            ->orderBy('meeting_no')
+            ->get(['meeting_no', 'schedule_id']);
+
+        if ($plans->isEmpty()) {
             return back()->withErrors([
-                'date' => 'Tambahkan minimal 1 jadwal pertemuan sebelum menekan Selesai.',
+                'date' => 'Tambahkan minimal 1 pertemuan sebelum menekan Selesai.',
+            ]);
+        }
+
+        $noDate = $plans->whereNull('schedule_id')->pluck('meeting_no');
+
+        if ($noDate->isNotEmpty()) {
+            return back()->withErrors([
+                'date' => 'Tanggal pertemuan ke-' . $noDate->implode(', ke-')
+                    . ' belum diisi. Lengkapi tanggal, jam, dan lokasinya dulu sebelum menekan Selesai.',
             ]);
         }
 
@@ -803,105 +818,182 @@ class PortalController extends Controller
         return back()->with('success', 'Penentuan pertemuan dibuka kembali.');
     }
 
-    /** Dosen menambah pertemuan sendiri; aturan sama dengan form super admin. */
-    public function storeLecturerSchedule(Request $request, int $id)
+    /**
+     * Simpan satu pertemuan: RPS mini + jadwal dalam satu form.
+     * Dosen (sebelum Selesai/Approved) dan super admin (kapan saja) memakai method ini.
+     * Tanggal boleh kosong sebagai draf; wajib terisi semua sebelum dosen menekan Selesai.
+     */
+    public function savePlan(Request $request, int $id)
     {
-        $submission = $this->ownEditableSubmission($request, $id);
+        $isAdmin = $request->user()->role === 'super_admin';
 
-        $meeting = $this->meetingFromRequest($request, $submission);
-
-        if (!$meeting) {
-            return back()->withInput()->withErrors([
-                'date' => 'Isi tanggal dan lokasi pertemuan.',
-            ]);
+        if ($isAdmin) {
+            $submission = DB::table('submissions')->find($id);
+            abort_unless($submission, 404);
+        } else {
+            $submission = $this->ownEditableSubmission($request, $id);
         }
 
-        DB::table('schedules')->insert($meeting);
-        $this->audit($request, 'create', 'schedules', "Pertemuan ditambahkan dosen untuk pengajuan #{$id}");
+        // SOP: PIJAR maksimal 7 pertemuan praktisi, SUAR sampai 16
+        $max = $submission->program_type === 'PIJAR' ? 7 : 16;
 
-        // Jadwal pertama = satu syarat approve terpenuhi
-        if (DB::table('schedules')->where('submission_id', $id)->count() === 1) {
-            $this->notifyChecklistProgress($request, $id, 'jadwal pertemuan sudah ada');
-        }
+        $data = $request->validate([
+            'meeting_no'        => ['required', 'integer', "between:1,{$max}"],
+            'topic'             => ['required', 'string', 'max:200'],
+            'sub_cpmk'          => ['nullable', 'string', 'max:2000'],
+            'method'            => ['nullable', 'string', 'max:150'],
+            'practitioner_role' => ['nullable', 'string', 'max:2000'],
+        ], [
+            'meeting_no.between' => "Pertemuan ke- harus antara 1 sampai {$max} untuk program {$submission->program_type}.",
+            'topic.required'     => 'Isi topik / materi pertemuan.',
+        ]);
 
-        return back()->with('success', 'Pertemuan ditambahkan.');
-    }
+        $data = array_map(fn ($v) => is_string($v) ? (trim($v) !== '' ? trim($v) : null) : $v, $data);
 
-    /** Super admin menambah pertemuan kapan saja (termasuk setelah Approved). */
-    public function storeAdminSchedule(Request $request, int $id)
-    {
-        $submission = DB::table('submissions')->find($id);
-        abort_unless($submission, 404);
-
-        $meeting = $this->meetingFromRequest($request, $submission);
-
-        if (!$meeting) {
-            return back()->withInput()->withErrors([
-                'date' => 'Isi tanggal dan lokasi pertemuan.',
-            ]);
-        }
-
-        DB::table('schedules')->insert($meeting);
-        $this->audit($request, 'create', 'schedules', "Pertemuan ditambahkan super admin untuk pengajuan #{$id}");
-        $this->notifyScheduleChange($request, $submission, 'Pertemuan ditambahkan: ' . $this->meetingLabel($meeting));
-
-        return back()->with('success', 'Pertemuan ditambahkan.');
-    }
-
-    /** Super admin mengubah pertemuan (mis. hari libur, pindah ke hari lain). */
-    public function updateSchedule(Request $request, int $id, int $schedule)
-    {
-        $submission = DB::table('submissions')->find($id);
-        abort_unless($submission, 404);
-
-        $row = DB::table('schedules')
-            ->where('id', $schedule)
+        $existing = DB::table('submission_rps')
             ->where('submission_id', $id)
+            ->where('meeting_no', $data['meeting_no'])
             ->first();
-        abort_unless($row, 404);
 
-        $bag = 'edit_' . $schedule;
-        $oldDate = substr((string) $row->date, 0, 10);
+        $oldSchedule = $existing && $existing->schedule_id
+            ? DB::table('schedules')->find($existing->schedule_id)
+            : null;
 
-        try {
-            // Tanggal yang tidak diubah boleh tanggal lampau (mis. hanya ganti judul/lokasi)
+        $hasAttendance = $oldSchedule
+            && DB::table('attendances')->where('schedule_id', $oldSchedule->id)->exists();
+
+        // Jadwal: hanya diproses kalau tanggal diisi (kosong = draf, jam & lokasi diabaikan)
+        $meeting = null;
+
+        if ($request->filled('date')) {
+            // Judul di Jadwal Perkuliahan otomatis diambil dari topik
+            $request->merge(['title' => mb_substr($data['topic'], 0, 150)]);
+
+            $unchangedDate = $oldSchedule
+                && substr((string) $oldSchedule->date, 0, 10) === $request->input('date');
+
             $meeting = $this->meetingFromRequest(
                 $request,
                 $submission,
-                $schedule,
-                $request->input('date') === $oldDate
+                $oldSchedule?->id,
+                (bool) $unchangedDate
             );
-        } catch (ValidationException $e) {
-            return back()->withErrors($e->errors(), $bag);
-        }
-
-        if (!$meeting) {
-            return back()->withErrors(['date' => 'Isi tanggal dan lokasi pertemuan.'], $bag);
         }
 
         // Pertemuan yang sudah punya presensi: tanggal dan jam dikunci
-        if (DB::table('attendances')->where('schedule_id', $schedule)->exists()
-            && ($meeting['date'] !== $oldDate || $meeting['time'] !== $row->time)) {
-            return back()->withErrors([
-                'date' => 'Pertemuan ini sudah punya data presensi, tanggal dan jam tidak bisa diubah (judul dan lokasi masih bisa).',
-            ], $bag);
+        if ($hasAttendance && (
+            !$meeting
+            || substr((string) $oldSchedule->date, 0, 10) !== $meeting['date']
+            || $oldSchedule->time !== $meeting['time']
+        )) {
+            return back()->withInput()->withErrors([
+                'date' => 'Pertemuan ini sudah punya data presensi, tanggal dan jam tidak bisa diubah atau dikosongkan (topik dan lokasi masih bisa).',
+            ]);
         }
 
-        $before = $this->meetingLabel((array) $row);
+        $createdSchedule = false;
+        $scheduleChanged = false;
+        $before = $oldSchedule ? $this->meetingLabel((array) $oldSchedule) : null;
 
-        DB::table('schedules')->where('id', $schedule)->update(
-            collect($meeting)->only(['title', 'date', 'time', 'location'])->all()
-            + ['updated_at' => now()]
-        );
+        DB::transaction(function () use ($id, $data, $existing, $oldSchedule, $meeting, &$createdSchedule, &$scheduleChanged) {
+            $scheduleId = null;
 
-        $this->audit($request, 'update', 'schedules', "Pertemuan #{$schedule} pengajuan #{$id} diubah super admin");
-        $this->notifyScheduleChange(
-            $request,
-            $submission,
-            'Pertemuan diubah dari ' . $before . ' menjadi ' . $this->meetingLabel($meeting)
-        );
+            if ($meeting) {
+                if ($oldSchedule) {
+                    DB::table('schedules')->where('id', $oldSchedule->id)->update(
+                        collect($meeting)->only(['title', 'date', 'time', 'location'])->all()
+                        + ['updated_at' => now()]
+                    );
+                    $scheduleId = $oldSchedule->id;
+                    $scheduleChanged = $this->meetingLabel((array) $oldSchedule) !== $this->meetingLabel($meeting);
+                } else {
+                    $scheduleId = DB::table('schedules')->insertGetId($meeting);
+                    $createdSchedule = true;
+                }
+            } elseif ($oldSchedule) {
+                // Tanggal dikosongkan: jadwal lama dilepas
+                DB::table('schedules')->where('id', $oldSchedule->id)->delete();
+                $scheduleChanged = true;
+            }
 
-        return back()->with('success', 'Pertemuan diperbarui.');
+            DB::table('submission_rps')->updateOrInsert(
+                ['submission_id' => $id, 'meeting_no' => $data['meeting_no']],
+                $data + [
+                    'schedule_id' => $scheduleId,
+                    'updated_at' => now(),
+                    'created_at' => $existing->created_at ?? now(),
+                ]
+            );
+        });
+
+        $this->audit($request, 'update', 'submission_rps', "Pertemuan ke-{$data['meeting_no']} pengajuan #{$id} disimpan");
+
+        // Super admin mengubah jadwal: beritahu dosen dan kaprodi
+        if ($isAdmin && ($createdSchedule || $scheduleChanged)) {
+            $this->notifyScheduleChange(
+                $request,
+                $submission,
+                !$meeting
+                    ? "Tanggal pertemuan ke-{$data['meeting_no']} dikosongkan (semula {$before})."
+                    : ($createdSchedule
+                        ? "Pertemuan ke-{$data['meeting_no']} ditambahkan: " . $this->meetingLabel($meeting)
+                        : "Pertemuan ke-{$data['meeting_no']} diubah dari {$before} menjadi " . $this->meetingLabel($meeting))
+            );
+        }
+
+        // Jadwal pertama = satu syarat approve terpenuhi
+        if ($createdSchedule && DB::table('schedules')->where('submission_id', $id)->count() === 1) {
+            $this->notifyChecklistProgress($request, $id, 'jadwal pertemuan sudah ada');
+        }
+
+        $info = $meeting
+            ? "Pertemuan ke-{$data['meeting_no']} disimpan."
+            : "Pertemuan ke-{$data['meeting_no']} disimpan sebagai draf (tanggal belum diisi).";
+
+        return back()->with('success', $info);
+    }
+
+    /** Hapus satu pertemuan (baris RPS mini beserta jadwalnya). */
+    public function destroyPlan(Request $request, int $id, int $row)
+    {
+        $isAdmin = $request->user()->role === 'super_admin';
+
+        if ($isAdmin) {
+            $submission = DB::table('submissions')->find($id);
+            abort_unless($submission, 404);
+        } else {
+            $submission = $this->ownEditableSubmission($request, $id);
+        }
+
+        $plan = DB::table('submission_rps')
+            ->where('id', $row)
+            ->where('submission_id', $id)
+            ->first();
+
+        abort_unless($plan, 404);
+
+        if ($plan->schedule_id
+            && DB::table('attendances')->where('schedule_id', $plan->schedule_id)->exists()) {
+            return back()->withErrors([
+                'date' => 'Pertemuan ini sudah punya data presensi sehingga tidak bisa dihapus.',
+            ]);
+        }
+
+        $hadSchedule = (bool) $plan->schedule_id;
+
+        DB::transaction(function () use ($plan) {
+            DB::table('submission_rps')->where('id', $plan->id)->delete();
+
+            if ($plan->schedule_id) {
+                DB::table('schedules')->where('id', $plan->schedule_id)->delete();
+            }
+        });
+
+        if ($isAdmin && $hadSchedule) {
+            $this->notifyScheduleChange($request, $submission, "Pertemuan ke-{$plan->meeting_no} dihapus oleh super admin.");
+        }
+
+        return back()->with('success', "Pertemuan ke-{$plan->meeting_no} dihapus.");
     }
 
     private function meetingLabel(array $m): string
@@ -948,48 +1040,6 @@ class PortalController extends Controller
             $id,
             $request->user()->id
         );
-    }
-
-    /** Simpan satu baris RPS mini (baris pertemuan yang sama akan diperbarui). */
-    public function storeRps(Request $request, int $id)
-    {
-        $this->ownEditableSubmission($request, $id);
-
-        $data = $request->validateWithBag('rps', [
-            'meeting_no'        => ['required', 'integer', 'between:1,16'],
-            'topic'             => ['required', 'string', 'max:200'],
-            'sub_cpmk'          => ['nullable', 'string', 'max:2000'],
-            'method'            => ['nullable', 'string', 'max:150'],
-            'practitioner_role' => ['nullable', 'string', 'max:2000'],
-        ], [
-            'meeting_no.between' => 'Pertemuan ke- harus antara 1 sampai 16.',
-            'topic.required'     => 'Isi topik / materi pertemuan.',
-        ]);
-
-        $data = array_map(fn ($v) => is_string($v) ? (trim($v) !== '' ? trim($v) : null) : $v, $data);
-
-        DB::table('submission_rps')->updateOrInsert(
-            ['submission_id' => $id, 'meeting_no' => $data['meeting_no']],
-            $data + ['updated_at' => now(), 'created_at' => now()]
-        );
-
-        $this->audit($request, 'update', 'submission_rps', "RPS mini pengajuan #{$id}, pertemuan {$data['meeting_no']} disimpan");
-
-        return back()->with('success', "RPS mini pertemuan {$data['meeting_no']} disimpan.");
-    }
-
-    public function destroyRps(Request $request, int $id, int $row)
-    {
-        $this->ownEditableSubmission($request, $id);
-
-        $deleted = DB::table('submission_rps')
-            ->where('id', $row)
-            ->where('submission_id', $id)
-            ->delete();
-
-        abort_unless($deleted, 404);
-
-        return back()->with('success', 'Baris RPS mini dihapus.');
     }
 
     public function destroySchedule(Request $request, int $id, int $schedule)
@@ -1043,10 +1093,6 @@ class PortalController extends Controller
             'items' => DB::table($type)->orderBy('name')->get(),
         ];
 
-        if ($type === 'study_programs') {
-            $viewData['kaprodiOptions'] = $this->kaprodiAccounts();
-        }
-
         if ($type === 'lecturers') {
             // Mata kuliah per dosen (untuk kolom di tabel)
             $viewData['courseMap'] = DB::table('course_lecturer')
@@ -1097,36 +1143,6 @@ class PortalController extends Controller
         return view('portal.directory', $viewData);
     }
 
-    /**
-     * Data Kaprodi (super admin).
-     * Kaprodi tersimpan sebagai akun users dengan role 'kaprodi', jadi daftar
-     * ini dibaca dari tabel users, dipasangkan dengan data Program Studi.
-     */
-    public function kaprodiDirectory(Request $request)
-    {
-        $items = DB::table('users')
-            ->where('role', 'kaprodi')
-            ->orderBy('study_program')
-            ->orderBy('name')
-            ->get();
-
-        $programs = DB::table('study_programs')->orderBy('name')->get()->keyBy('name');
-
-        // Program studi aktif yang belum punya akun kaprodi
-        $withoutKaprodi = $programs
-            ->filter(fn ($p) => $p->is_active)
-            ->reject(fn ($p) => $items->contains(
-                fn ($u) => $u->is_active && mb_strtolower((string) $u->study_program) === mb_strtolower($p->name)
-            ))
-            ->values();
-
-        return view('portal.kaprodi', [
-            'items' => $items,
-            'programs' => $programs,
-            'withoutKaprodi' => $withoutKaprodi,
-        ]);
-    }
-
     public function saveDirectory(Request $request, string $type, ?int $id = null)
     {
         $this->authorizeDirectory($request, $type);
@@ -1137,13 +1153,7 @@ class PortalController extends Controller
                 : 'required|max:150',
             'code' => 'nullable|max:20',
             'faculty' => 'nullable|max:150',
-            'head_name' => $type === 'study_programs'
-                ? ['nullable', 'max:150', Rule::in(array_filter([
-                    ...$this->kaprodiAccounts()->pluck('name')->all(),
-                    // isian lama (manual) yang sudah tersimpan tetap boleh dipertahankan
-                    $id ? DB::table('study_programs')->where('id', $id)->value('head_name') : null,
-                ]))]
-                : 'nullable|max:150',
+            'head_name' => 'nullable|max:150',
             'institution' => 'nullable|max:150',
 
             'study_program' => $type === 'lecturers'
@@ -1264,10 +1274,6 @@ class PortalController extends Controller
             $this->audit($request, 'create', $type, 'Data ditambahkan');
         }
 
-        if ($type === 'study_programs') {
-            $this->syncHeadNames();
-        }
-
         return redirect()->route('portal.directory', $type)
             ->with('success', 'Data berhasil disimpan.');
     }
@@ -1293,10 +1299,6 @@ class PortalController extends Controller
             'fields' => self::DIRECTORY_FIELDS[$type],
             'account' => $account,
         ];
-
-        if ($type === 'study_programs') {
-            $viewData['kaprodiOptions'] = $this->kaprodiAccounts();
-        }
 
         if ($type === 'lecturers') {
             $viewData['courses'] = DB::table('courses')
@@ -1783,8 +1785,6 @@ class PortalController extends Controller
                     'updated_at' => now(),
                 ]);
             });
-
-            $this->syncHeadNames();
         } elseif ($type === 'master') {
             $data = $request->validate([
                 'category' => 'required',
@@ -1928,9 +1928,6 @@ class PortalController extends Controller
             $data + ['updated_at' => now()]
         );
 
-        // Nama/prodi/status Kaprodi bisa berubah: samakan Kaprodi di Program Studi
-        $this->syncHeadNames();
-
         // Simpan mata kuliah yang diampu dosen
         $lecturerIdForCourses = $data['lecturer_id'] ?? $existing->lecturer_id;
 
@@ -1974,8 +1971,6 @@ class PortalController extends Controller
             'updated_at' => now(),
         ]);
 
-        $this->syncHeadNames();
-
         $this->audit(
             $request,
             'update',
@@ -2011,16 +2006,6 @@ class PortalController extends Controller
 
         DB::transaction(function () use ($request, $user, $id) {
             DB::table('users')->where('id', $id)->delete();
-
-            // Kaprodi dihapus: kosongkan namanya di Program Studi, lalu cari penggantinya
-            if ($user->role === 'kaprodi' && $user->study_program) {
-                DB::table('study_programs')
-                    ->whereRaw('LOWER(name) = ?', [mb_strtolower($user->study_program)])
-                    ->where('head_name', $user->name)
-                    ->update(['head_name' => null, 'updated_at' => now()]);
-            }
-
-            $this->syncHeadNames();
 
             $this->audit(
                 $request,
@@ -2188,50 +2173,6 @@ class PortalController extends Controller
         }
 
         return preg_match('/^\d{9,15}$/', $digits) ? $digits : null;
-    }
-
-    /** Akun Kaprodi aktif: nama + program studi (untuk pilihan Kaprodi di Program Studi). */
-    private function kaprodiAccounts()
-    {
-        return DB::table('users')
-            ->where('role', 'kaprodi')
-            ->where('is_active', true)
-            ->orderBy('name')
-            ->get(['id', 'name', 'study_program']);
-    }
-
-    /**
-     * Samakan study_programs.head_name dengan akun Kaprodi.
-     * - Ada Kaprodi aktif di prodi itu dan head_name belum salah satu dari mereka: isi dengan yang pertama (urut nama).
-     * - Tidak ada Kaprodi aktif dan head_name masih nama akun Kaprodi (nonaktif) prodi itu: kosongkan.
-     * Isian manual lama yang tidak cocok dengan akun apa pun dibiarkan.
-     */
-    private function syncHeadNames(): void
-    {
-        $kaprodi = DB::table('users')
-            ->where('role', 'kaprodi')
-            ->whereNotNull('study_program')
-            ->get(['name', 'study_program', 'is_active'])
-            ->groupBy(fn ($u) => mb_strtolower($u->study_program));
-
-        foreach (DB::table('study_programs')->get() as $p) {
-            $accounts = $kaprodi[mb_strtolower($p->name)] ?? collect();
-            $active = $accounts->where('is_active', true)->sortBy('name')->pluck('name');
-
-            if ($active->isNotEmpty()) {
-                if (!$active->contains($p->head_name)) {
-                    DB::table('study_programs')->where('id', $p->id)->update([
-                        'head_name' => $active->first(),
-                        'updated_at' => now(),
-                    ]);
-                }
-            } elseif ($p->head_name !== null && $accounts->pluck('name')->contains($p->head_name)) {
-                DB::table('study_programs')->where('id', $p->id)->update([
-                    'head_name' => null,
-                    'updated_at' => now(),
-                ]);
-            }
-        }
     }
 
     private function authorizeDirectory(Request $request, string $type): void

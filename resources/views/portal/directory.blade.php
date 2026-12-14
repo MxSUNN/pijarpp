@@ -261,13 +261,6 @@
                             <option value="{{ $sp }}" @selected(old('study_program') === $sp)>{{ $sp }}</option>
                         @endforeach
                     </select>
-                @elseif($k === 'head_name' && $type === 'study_programs')
-                    <select class="input" name="head_name">
-                        <option value="">-- Belum ada --</option>
-                        @foreach($kaprodiOptions as $kp)
-                            <option value="{{ $kp->name }}" @selected(old('head_name') === $kp->name)>{{ $kp->name }} ({{ $kp->study_program }})</option>
-                        @endforeach
-                    </select>
                 @elseif(in_array($k, $panjang, true))
                     <textarea name="{{ $k }}">{{ old($k) }}</textarea>
                 @else

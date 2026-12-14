@@ -41,17 +41,6 @@
                                 <option value="{{ $sp }}" @selected(old('study_program', $item->study_program) === $sp)>{{ $sp }}</option>
                             @endforeach
                         </select>
-                    @elseif($field === 'head_name' && $type === 'study_programs')
-                        @php $cur = old('head_name', $item->head_name); @endphp
-                        <select class="input" name="head_name">
-                            <option value="">-- Belum ada --</option>
-                            @if($cur && !$kaprodiOptions->contains('name', $cur))
-                                <option value="{{ $cur }}" selected>{{ $cur }} (belum punya akun)</option>
-                            @endif
-                            @foreach($kaprodiOptions as $k)
-                                <option value="{{ $k->name }}" @selected($cur === $k->name)>{{ $k->name }} ({{ $k->study_program }})</option>
-                            @endforeach
-                        </select>
                     @else
                         <input
                             class="input"

@@ -136,19 +136,15 @@ Route::middleware('auth')->prefix('dashboard')->name('portal.')->group(function 
         ->middleware('role:super_admin,kaprodi,dosen')
         ->name('submissions.schedules.destroy');
 
-    // Dosen pengampu: tambah jadwal dan isi RPS mini di pengajuannya sendiri
-    Route::post('/pengajuan/{id}/jadwal', [PortalController::class, 'storeLecturerSchedule'])
-        ->middleware('role:dosen')
-        ->name('submissions.schedules.store');
+    // Rencana pertemuan = RPS mini + jadwal dalam satu form.
+    // Dosen mengisi sebelum Selesai/Approved; super admin boleh kapan saja.
+    Route::post('/pengajuan/{id}/pertemuan', [PortalController::class, 'savePlan'])
+        ->middleware('role:dosen,super_admin')
+        ->name('submissions.plan.save');
 
-    // Super admin: tambah / ubah pertemuan kapan saja (juga setelah Approved)
-    Route::post('/pengajuan/{id}/jadwal-admin', [PortalController::class, 'storeAdminSchedule'])
-        ->middleware('role:super_admin')
-        ->name('submissions.schedules.admin-store');
-
-    Route::put('/pengajuan/{id}/jadwal/{schedule}', [PortalController::class, 'updateSchedule'])
-        ->middleware('role:super_admin')
-        ->name('submissions.schedules.update');
+    Route::delete('/pengajuan/{id}/pertemuan/{row}', [PortalController::class, 'destroyPlan'])
+        ->middleware('role:dosen,super_admin')
+        ->name('submissions.plan.destroy');
 
     Route::post('/pengajuan/{id}/jadwal-selesai', [PortalController::class, 'finalizeMeetings'])
         ->middleware('role:dosen')
@@ -158,14 +154,6 @@ Route::middleware('auth')->prefix('dashboard')->name('portal.')->group(function 
         ->middleware('role:dosen')
         ->name('submissions.meetings.reopen');
 
-    Route::post('/pengajuan/{id}/rps', [PortalController::class, 'storeRps'])
-        ->middleware('role:dosen')
-        ->name('submissions.rps.store');
-
-    Route::delete('/pengajuan/{id}/rps/{row}', [PortalController::class, 'destroyRps'])
-        ->middleware('role:dosen')
-        ->name('submissions.rps.destroy');
-
         Route::get('/pengajuan/{id}/evaluasi', [DosenEvaluationController::class, 'show'])
         ->middleware('role:dosen')
         ->name('submissions.evaluation.show');
@@ -174,13 +162,8 @@ Route::middleware('auth')->prefix('dashboard')->name('portal.')->group(function 
         ->middleware('role:dosen')
         ->name('submissions.evaluation.store');
 
-    // Data master: Kaprodi (diambil dari akun role kaprodi)
-    Route::get('/data-kaprodi', [PortalController::class, 'kaprodiDirectory'])
-        ->middleware('role:super_admin')
-        ->name('kaprodi.directory');
-
     // Data master
-    Route::get('/data/{type}',[PortalController::class, 'directory'])
+    Route::get('/data/{type}', [PortalController::class, 'directory'])
         ->middleware('role:super_admin,admin_pijar_suar,admin_kerma')
         ->name('directory');
 

@@ -83,7 +83,7 @@
                     $urlPractitioners,
                     $urlPartners,
                     $urlStudyPrograms
-                ], true) || request()->routeIs('portal.courses*', 'portal.kaprodi.directory');
+                ], true) || request()->routeIs('portal.courses*');
             @endphp
 
             <nav class="nav">
@@ -199,15 +199,6 @@
                                     href="{{ $urlPartners }}"
                                 >
                                     Data Mitra
-                                </a>
-                            @endif
-
-                            @if($role === 'super_admin')
-                                <a
-                                    class="{{ request()->routeIs('portal.kaprodi.directory') ? 'active' : '' }}"
-                                    href="{{ route('portal.kaprodi.directory') }}"
-                                >
-                                    Data Kaprodi
                                 </a>
                             @endif
 
