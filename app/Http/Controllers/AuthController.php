@@ -4,7 +4,9 @@ namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use App\Support\ActivityLogger;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
 
 class AuthController
 {
@@ -36,12 +38,23 @@ class AuthController
         // 1. Masih dalam masa kunci?
         $lockedUntil = Cache::get($lockKey);
         if ($lockedUntil && $lockedUntil > now()->timestamp) {
+            ActivityLogger::record(null, 'login_locked', 'Percobaan masuk saat akun terkunci sementara', $request, $data['email'], 'login.store');
+
             return $this->lockedResponse($lockedUntil - now()->timestamp);
         }
 
         // 2. Coba login
         if (! Auth::attempt($data, $request->boolean('remember'))) {
             $fails = Cache::get($failKey, 0) + 1;
+
+            ActivityLogger::record(
+                DB::table('users')->where('email', $data['email'])->value('id'),
+                'login_failed',
+                'Gagal masuk: email atau kata sandi tidak sesuai (percobaan ke-' . $fails . ')',
+                $request,
+                $data['email'],
+                'login.store'
+            );
 
             // Sudah mencapai batas -> kunci, makin lama tiap kali
             if ($fails >= self::MAX_ATTEMPTS) {
@@ -66,6 +79,7 @@ class AuthController
         }
 
         if (! $request->user()->is_active) {
+            ActivityLogger::record($request->user()->id, 'login_failed', 'Gagal masuk: akun tidak aktif', $request, $data['email'], 'login.store');
             Auth::logout();
 
             return back()->withErrors(['email' => 'Akun tidak aktif.']);
@@ -78,11 +92,26 @@ class AuthController
 
         $request->session()->regenerate();
 
+        DB::table('users')->where('id', $request->user()->id)->update([
+            'last_login_at' => now(),
+            'last_seen_at' => now(),
+            'last_login_ip' => $request->ip(),
+        ]);
+
+        ActivityLogger::record($request->user()->id, 'login', 'Berhasil masuk ke sistem', $request, $data['email'], 'login.store');
+
         return redirect()->intended(route('portal.dashboard'));
     }
 
     public function destroy(Request $request)
     {
+        if ($request->user()) {
+            ActivityLogger::record($request->user()->id, 'logout', 'Keluar dari sistem', $request, $request->user()->email, 'logout');
+
+            // Keluar = tidak lagi online
+            DB::table('users')->where('id', $request->user()->id)->update(['last_seen_at' => now()]);
+        }
+
         Auth::logout();
         $request->session()->invalidate();
         $request->session()->regenerateToken();

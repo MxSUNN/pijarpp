@@ -25,7 +25,7 @@
         </form>
 
         <div style="overflow:auto">
-            <table>
+            <table data-col-filter>
                 <thead>
                     <tr>
                         <th>Kode</th>
@@ -55,7 +55,7 @@
                                             class="btn"
                                             type="submit"
                                             style="background:#fdecea;color:#b42318"
-                                            onclick="return confirm({{ Js::from('Hapus mata kuliah ' . $c->course_name . ' (' . $c->course_code . ')? Tindakan ini tidak bisa dibatalkan.') }})"
+                                            onclick="return confirm({{ Js::from('Hapus mata kuliah ' . $c->course_name . ' (' . $c->course_code . ')? Tindakan ini tidak dapat dibatalkan.') }})"
                                         >Hapus</button>
                                     </form>
                                 </div>

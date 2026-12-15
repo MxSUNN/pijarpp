@@ -7,7 +7,7 @@
         // Isian form tambah hanya dipulihkan kalau yang gagal memang form tambah
         $old = fn ($key) => old('_form') === 'add' ? old($key) : '';
         $active = $periods->firstWhere('is_active', true);
-        $dateText = fn ($d) => $d ? $d->locale('id')->translatedFormat('d M Y') : '—';
+        $dateText = fn ($d) => $d ? \App\Support\DateId::full($d) : '—';
     @endphp
 
     <p class="eyebrow">DATA MASTER</p>
@@ -94,7 +94,7 @@
                                         </form>
                                     @endif
 
-                                    {{-- Edit: form kecil yang bisa dibuka --}}
+                                    {{-- Edit: form kecil yang dapat dibuka --}}
                                     <details>
                                         <summary class="btn secondary" style="cursor:pointer;list-style:none">Edit</summary>
 
@@ -147,7 +147,7 @@
                                             class="btn"
                                             type="submit"
                                             style="background:#fdecea;color:#b42318"
-                                            onclick="return confirm({{ Js::from('Hapus periode ' . $p->label . '? Tindakan ini tidak bisa dibatalkan.') }})"
+                                            onclick="return confirm({{ Js::from('Hapus periode ' . $p->label . '? Tindakan ini tidak dapat dibatalkan.') }})"
                                         >
                                             Hapus
                                         </button>

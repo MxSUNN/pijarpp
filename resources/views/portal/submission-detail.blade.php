@@ -53,11 +53,7 @@
                 <p>
                     <strong>
                         @if($item->estimated_schedule)
-                            @php
-                                $tglMulai = \Carbon\Carbon::parse($item->estimated_schedule)->format('d/m/Y');
-                                $tglSelesai = \Carbon\Carbon::parse($item->estimated_schedule_end ?? $item->estimated_schedule)->format('d/m/Y');
-                            @endphp
-                            {{ $tglMulai === $tglSelesai ? $tglMulai : $tglMulai . ' s.d. ' . $tglSelesai }}
+                            {{ \App\Support\DateId::range($item->estimated_schedule, $item->estimated_schedule_end) }}
                         @else
                             —
                         @endif
@@ -73,20 +69,11 @@
             <small class="muted">Dokumen RPS & SILABUS (Google Drive)</small>
             <p>
                 @if(!empty($item->drive_link))
-                    <a href="{{ $item->drive_link }}"
+                    <a class="btn primary"
+                       href="{{ $item->drive_link }}"
                        target="_blank"
-                       rel="noopener noreferrer"
-                       style="
-                           display: inline-block;
-                           padding: 10px 18px;
-                           background-color: #14532D;
-                           color: #FFFFFF;
-                           text-decoration: none;
-                           border-radius: 8px;
-                           font-weight: 600;
-                           transition: background-color 0.2s ease;
-                       ">
-                        Buka Google Drive
+                       rel="noopener noreferrer">
+                        <x-icon name="external" /> Buka Google Drive
                     </a>
                 @else
                     <strong>Belum ada link Google Drive</strong>
@@ -106,11 +93,14 @@
                         <div style="margin:10px 0;">
                             <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
                                 <strong>{{ $p->name }}</strong>
+                                @if(!empty($p->institution))
+                                    <small class="muted">({{ $p->institution }})</small>
+                                @endif
 
                                 @if(in_array($p->link_id, $evaluatedLinks))
-                                    <small class="muted">✔ sudah mengisi evaluasi</small>
+                                    <span class="chip chip--done"><x-icon name="check" :size="13" /> Evaluasi sudah diisi</span>
                                 @else
-                                    <small class="muted">belum mengisi evaluasi</small>
+                                    <span class="chip chip--wait"><x-icon name="clock" :size="13" /> Evaluasi belum diisi</span>
                                 @endif
 
                                 @if(in_array($role, ['super_admin', 'admin_pijar_suar', 'admin_kerma']))
@@ -126,14 +116,15 @@
 
                             <div style="margin-top:2px;">
                                 @if(!empty($p->whatsapp))
-                                    <a href="https://wa.me/{{ $p->whatsapp }}"
+                                    <a class="link-wa"
+                                       href="https://wa.me/{{ $p->whatsapp }}"
                                        target="_blank"
                                        rel="noopener noreferrer"
-                                       style="font-size:.9rem;">
-                                        WhatsApp: +{{ $p->whatsapp }}
+                                       title="Buka percakapan WhatsApp dengan {{ $p->name }}">
+                                        <x-icon name="whatsapp" :size="15" /> Hubungi +{{ $p->whatsapp }}
                                     </a>
                                 @else
-                                    <small class="muted">WhatsApp: belum diisi</small>
+                                    <small class="muted">Nomor WhatsApp belum diisi</small>
                                 @endif
                             </div>
 
@@ -178,6 +169,78 @@
         </section>
     </div>
 
+
+    {{-- PRESENSI PRAKTISI PER PERTEMUAN (tanpa perlu membuka link presensi) --}}
+    @if($assignedPractitioners->isNotEmpty())
+        <section class="panel">
+            <h3 style="margin-top:0">Presensi Praktisi</h3>
+
+            @if($meetingSchedules->isEmpty())
+                <p class="muted">Jadwal pertemuan belum disusun, sehingga presensi belum dapat ditampilkan.</p>
+            @else
+                @php
+                    $hariIni = now()->toDateString();
+                    $hadirTotal = 0;
+                    $totalSlot = $meetingSchedules->count() * $assignedPractitioners->count();
+
+                    foreach ($meetingSchedules as $ms) {
+                        foreach ($assignedPractitioners as $ap) {
+                            if (isset($attendanceMap[$ms->id . '-' . $ap->link_id])) { $hadirTotal++; }
+                        }
+                    }
+                @endphp
+
+                <p class="muted" style="margin-top:0">
+                    {{ $hadirTotal }} dari {{ $totalSlot }} presensi sudah tercatat.
+                </p>
+
+                <div style="overflow:auto">
+                    <table class="att-matrix">
+                        <thead>
+                            <tr>
+                                <th>Praktisi</th>
+                                @foreach($meetingSchedules as $i => $ms)
+                                    <th>
+                                        Pertemuan {{ $i + 1 }}
+                                        <br><small class="muted" style="font-weight:400">{{ \App\Support\DateId::full($ms->date) }}</small>
+                                        <br><small class="muted" style="font-weight:400">{{ $ms->time }}</small>
+                                    </th>
+                                @endforeach
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach($assignedPractitioners as $ap)
+                                <tr>
+                                    <td><strong>{{ $ap->name }}</strong></td>
+                                    @foreach($meetingSchedules as $ms)
+                                        @php $checked = $attendanceMap[$ms->id . '-' . $ap->link_id] ?? null; @endphp
+                                        <td>
+                                            @if($checked)
+                                                <span class="att-cell att-cell-wrap att-yes">
+                                                    <span><x-icon name="check" :size="14" /> Hadir</span>
+                                                    <small>{{ \App\Support\DateId::dateTime($checked, false) }}</small>
+                                                </span>
+                                            @elseif($ms->date < $hariIni)
+                                                <span class="att-cell att-cell-wrap att-no">
+                                                    <span>Belum presensi</span>
+                                                    <small>Pertemuan sudah lewat</small>
+                                                </span>
+                                            @else
+                                                <span class="att-cell att-cell-wrap att-wait">
+                                                    <span>Belum waktunya</span>
+                                                </span>
+                                            @endif
+                                        </td>
+                                    @endforeach
+                                </tr>
+                            @endforeach
+                        </tbody>
+                    </table>
+                </div>
+            @endif
+        </section>
+    @endif
+
     {{-- PENUGASAN PRAKTISI DAN MITRA --}}
     @if(in_array($role, ['super_admin', 'admin_pijar_suar', 'admin_kerma']))
 
@@ -197,11 +260,17 @@
 
                     <input type="hidden" name="kind" value="practitioner">
 
-                    <select name="assignee_id" required>
+                    <select name="assignee_id" id="select-practitioner" data-native required>
                         @foreach($practitioners as $o)
-                            <option value="{{ $o->id }}">{{ $o->name }}</option>
+                            <option value="{{ $o->id }}" data-partner="{{ $o->partner_id }}">
+                                {{ $o->name }} — {{ $o->partner_name ?? 'Belum terhubung ke mitra' }}
+                            </option>
                         @endforeach
                     </select>
+
+                    <small class="muted" id="practitioner-hint" style="display:block;margin-top:6px">
+                        Daftar praktisi mengikuti mitra yang dipilih pada pengajuan ini.
+                    </small>
 
                     <button class="btn orange" style="margin-top:12px">
                         Tetapkan Praktisi
@@ -221,7 +290,8 @@
 
                     <input type="hidden" name="kind" value="partner">
 
-                    <select name="assignee_id" required>
+                    <select name="assignee_id" id="select-partner" data-native required>
+                        <option value="">-- Pilih Mitra --</option>
                         @foreach($partners as $o)
                             <option value="{{ $o->id }}"
                                 @selected((int) $item->partner_id === (int) $o->id)>
@@ -264,7 +334,7 @@
 
             @if($role === 'super_admin' && !$isApproved)
                 <div class="wide">
-                    <small class="muted">Syarat sebelum bisa Approved</small>
+                    <small class="muted">Persyaratan sebelum dapat disetujui (Approved)</small>
                     <ul style="margin:6px 0 0; padding-left:18px;">
                         @foreach($approvalChecklist as $c)
                             <li>{{ $c['ok'] ? '✔' : '✘' }} {{ $c['label'] }}</li>
@@ -319,6 +389,62 @@
                 Isi Evaluasi
             </a>
         </section>
+    @endif
+
+
+    @if(in_array($role, ['super_admin', 'admin_pijar_suar', 'admin_kerma']))
+        <script>
+            // Praktisi hanya dapat dipilih dari mitra yang sama (dan sebaliknya) untuk menghindari kesalahan
+            (function () {
+                const prac = document.getElementById('select-practitioner');
+                const part = document.getElementById('select-partner');
+                const hint = document.getElementById('practitioner-hint');
+                if (!prac) return;
+
+                const all = Array.from(prac.options).map(function (o) {
+                    return { value: o.value, text: o.textContent.trim(), partner: o.dataset.partner || '' };
+                });
+
+                const partnerName = function (id) {
+                    const o = part && Array.from(part.options).find(function (x) { return x.value === id; });
+                    return o ? o.textContent.trim() : '';
+                };
+
+                function render() {
+                    const wanted = part ? part.value : '';
+                    const keep = prac.value;
+
+                    prac.innerHTML = '';
+
+                    const list = wanted ? all.filter(function (x) { return x.partner === wanted; }) : all;
+
+                    list.forEach(function (x) {
+                        const o = document.createElement('option');
+                        o.value = x.value;
+                        o.textContent = x.text;
+                        o.dataset.partner = x.partner;
+                        if (x.value === keep) o.selected = true;
+                        prac.appendChild(o);
+                    });
+
+                    if (!list.length) {
+                        const o = document.createElement('option');
+                        o.value = '';
+                        o.textContent = wanted ? 'Tidak ada praktisi untuk mitra ini' : 'Tidak ada praktisi tersedia';
+                        prac.appendChild(o);
+                    }
+
+                    if (hint) {
+                        hint.textContent = wanted
+                            ? 'Menampilkan praktisi dari mitra ' + partnerName(wanted) + '.'
+                            : 'Pilih mitra terlebih dahulu agar daftar praktisi hanya berisi praktisi dari mitra tersebut.';
+                    }
+                }
+
+                if (part) part.addEventListener('change', render);
+                render();
+            })();
+        </script>
     @endif
 
         <script>

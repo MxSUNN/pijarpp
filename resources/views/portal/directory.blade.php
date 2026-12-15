@@ -27,11 +27,11 @@
         ])
 
         <div style="overflow:auto">
-            <table>
+            <table data-col-filter>
                 <thead>
                     <tr>
                         <th>Nama</th>
-                        <th>{{ $type === 'study_programs' ? 'Kode / Fakultas' : 'Institusi / Prodi' }}</th>
+                        <th>{{ $type === 'study_programs' ? 'Kode / Fakultas' : ($type === 'practitioners' ? 'Mitra' : 'Institusi / Prodi') }}</th>
                         <th>{{ ['lecturers' => 'Mata kuliah', 'study_programs' => 'Kaprodi'][$type] ?? 'Kompetensi / Industri' }}</th>
                         <th>Status</th>
                         <th>
@@ -90,14 +90,16 @@
                                 <small>{{ $x->contact ?? '-' }}</small>
                                 @if($type === 'practitioners' && !empty($x->whatsapp))
                                     <br>
-                                    <small>
-                                        <a href="https://wa.me/{{ $x->whatsapp }}" target="_blank" rel="noopener noreferrer">WhatsApp +{{ $x->whatsapp }}</a>
-                                    </small>
+                                    <a class="link-wa" href="https://wa.me/{{ $x->whatsapp }}" target="_blank" rel="noopener noreferrer" title="Buka percakapan WhatsApp">
+                                        <x-icon name="whatsapp" :size="15" /> +{{ $x->whatsapp }}
+                                    </a>
                                 @endif
                             </td>
                             <td>
                                 @if($type === 'study_programs')
                                     {{ collect([$x->code, $x->faculty])->filter()->implode(' · ') ?: '-' }}
+                                @elseif($type === 'practitioners')
+                                    {{ ($x->partner_id ? ($partnerNames[$x->partner_id] ?? null) : null) ?? $x->institution ?? 'Belum terhubung ke mitra' }}
                                 @else
                                     {{ $x->institution ?? $x->study_program ?? '-' }}
                                 @endif
@@ -153,7 +155,7 @@
                                                 type="submit"
                                                 style="background:#fdecea;color:#b42318"
                                                 aria-label="Delete dosen {{ $x->name }}"
-                                                onclick="return confirm({{ Js::from('Hapus permanen dosen ' . $x->name . ' (' . ($x->contact ?? '-') . ')? Tindakan ini tidak bisa dibatalkan.') }})"
+                                                onclick="return confirm({{ Js::from('Hapus permanen dosen ' . $x->name . ' (' . ($x->contact ?? '-') . ')? Tindakan ini tidak dapat dibatalkan.') }})"
                                             >
                                                 DELETE
                                             </button>
@@ -251,10 +253,20 @@
         @endphp
 
         @foreach($fields as $k => $l)
+            {{-- Institusi praktisi mengikuti mitra yang dipilih --}}
+            @continue($type === 'practitioners' && $k === 'institution')
+
             <label class="{{ in_array($k, $panjang, true) ? 'wide' : '' }}">
                 <span>{{ $l }}</span>
 
-                @if($k === 'study_program' && $type === 'lecturers')
+                @if($k === 'partner_id' && $type === 'practitioners')
+                    <select class="input" name="partner_id" required>
+                        <option value="">-- Pilih Mitra --</option>
+                        @foreach($partnerOptions as $po)
+                            <option value="{{ $po->id }}" @selected((string) old('partner_id') === (string) $po->id)>{{ $po->name }}</option>
+                        @endforeach
+                    </select>
+                @elseif($k === 'study_program' && $type === 'lecturers')
                     <select class="input" name="study_program" required>
                         <option value="">-- Pilih Program Studi --</option>
                         @foreach($studyPrograms as $sp)

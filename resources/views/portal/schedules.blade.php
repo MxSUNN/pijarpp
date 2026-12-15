@@ -43,9 +43,9 @@
             <p class="muted">
                 {{ $upcoming->count() }} kelas terjadwal {{ $rangeText }}
                 @if($period && $period[0] !== $period[1])
-                    · {{ $day($period[0])->translatedFormat('d M') }} – {{ $day($period[1])->translatedFormat('d M Y') }}
+                    · {{ \App\Support\DateId::range($period[0], $period[1]) }}
                 @elseif($period)
-                    · {{ $day($period[0])->translatedFormat('l, d M Y') }}
+                    · {{ \App\Support\DateId::full($period[0]) }}
                 @endif
             </p>
         </div>

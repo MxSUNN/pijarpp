@@ -12,7 +12,7 @@
 
 <h1 class="title">{{ $user->name }}</h1>
 
-<p class="muted">Ubah informasi akun. Password hanya berubah kalau kolomnya diisi.</p>
+<p class="muted">Ubah informasi akun. Kata sandi hanya berubah apabila kolomnya diisi.</p>
 
 <section class="panel">
 
@@ -33,7 +33,7 @@
             </label>
 
             <label>
-                <span>Password baru (kosongkan jika tidak diganti)</span>
+                <span>Kata sandi baru (kosongkan apabila tidak diganti)</span>
                 <input class="input" type="password" name="password" autocomplete="new-password">
             </label>
 
@@ -45,7 +45,7 @@
                     @endforeach
                 </select>
                 @if($akunSendiri)
-                    <small class="muted">Role akun sendiri tidak bisa diubah.</small>
+                    <small class="muted">Role akun sendiri tidak dapat diubah.</small>
                 @endif
             </label>
 
@@ -78,7 +78,7 @@
                 </div>
             @else
                 <p class="muted" style="margin-top:20px">
-                    Isi kolom ID dosen lebih dulu, simpan, lalu buka halaman ini lagi untuk memilih mata kuliah.
+                    Isi kolom ID dosen terlebih dahulu, simpan, kemudian buka halaman ini kembali untuk memilih mata kuliah.
                 </p>
             @endif
         @endif

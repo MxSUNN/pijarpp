@@ -79,7 +79,7 @@ class CourseController extends Controller
         if ($data['study_program'] !== $course->study_program && $linked > 0) {
             return back()
                 ->withErrors([
-                    'study_program' => "Program studi tidak bisa diubah karena mata kuliah ini masih diampu {$linked} dosen. Lepaskan dulu dari Data Dosen.",
+                    'study_program' => "Program studi tidak dapat diubah karena mata kuliah ini masih diampu oleh {$linked} dosen. Lepaskan terlebih dahulu dari Data Dosen.",
                 ])
                 ->withInput();
         }
@@ -105,14 +105,14 @@ class CourseController extends Controller
 
         if (($this->lecturerCounts()[$id] ?? 0) > 0) {
             return back()->withErrors([
-                'delete' => "Mata kuliah {$course->course_name} tidak bisa dihapus karena masih diampu dosen. Lepaskan dulu dari Data Dosen.",
+                'delete' => "Mata kuliah {$course->course_name} tidak dapat dihapus karena masih diampu oleh dosen. Lepaskan terlebih dahulu dari Data Dosen.",
             ]);
         }
 
         // Pengajuan menyimpan salinan kode mata kuliah
         if (DB::table('submissions')->where('course_code', $course->course_code)->exists()) {
             return back()->withErrors([
-                'delete' => "Mata kuliah {$course->course_name} tidak bisa dihapus karena sudah dipakai pada data pengajuan.",
+                'delete' => "Mata kuliah {$course->course_name} tidak dapat dihapus karena sudah dipakai pada data pengajuan.",
             ]);
         }
 
@@ -184,13 +184,6 @@ class CourseController extends Controller
 
     private function audit(Request $request, string $action, string $subject, string $details): void
     {
-        DB::table('audit_logs')->insert([
-            'user_id'    => $request->user()->id,
-            'action'     => $action,
-            'subject'    => $subject,
-            'details'    => $details,
-            'created_at' => now(),
-            'updated_at' => now(),
-        ]);
+        \App\Support\ActivityLogger::audit($request, $action, $subject, $details);
     }
 }

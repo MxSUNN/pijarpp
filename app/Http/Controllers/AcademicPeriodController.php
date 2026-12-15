@@ -79,7 +79,7 @@ class AcademicPeriodController extends Controller
     {
         if ($period->is_active) {
             return back()->withErrors([
-                'period' => 'Periode aktif tidak bisa dihapus. Aktifkan periode lain dulu.',
+                'period' => 'Periode aktif tidak dapat dihapus. Aktifkan periode lain terlebih dahulu.',
             ]);
         }
 
@@ -89,7 +89,7 @@ class AcademicPeriodController extends Controller
 
         if ($used > 0) {
             return back()->withErrors([
-                'period' => "Periode ini dipakai {$used} pengajuan, jadi tidak bisa dihapus.",
+                'period' => "Periode ini dipakai {$used} pengajuan, jadi tidak dapat dihapus.",
             ]);
         }
 
@@ -133,13 +133,6 @@ class AcademicPeriodController extends Controller
 
     private function audit(Request $request, string $action, string $details): void
     {
-        DB::table('audit_logs')->insert([
-            'user_id' => $request->user()->id,
-            'action' => $action,
-            'subject' => 'academic_periods',
-            'details' => $details,
-            'created_at' => now(),
-            'updated_at' => now(),
-        ]);
+        \App\Support\ActivityLogger::audit($request, $action, 'academic_periods', $details);
     }
 }

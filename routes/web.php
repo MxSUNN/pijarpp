@@ -19,6 +19,8 @@ use App\Http\Controllers\DosenEvaluationController;
 use App\Http\Controllers\ReportController;
 use App\Http\Controllers\PasswordResetController;
 use App\Http\Controllers\NotificationController;
+use App\Http\Controllers\ActivityController;
+use App\Http\Middleware\TrackActivity;
 
 /*
 |--------------------------------------------------------------------------
@@ -73,7 +75,7 @@ Route::post('/logout', [AuthController::class, 'destroy'])
 |--------------------------------------------------------------------------
 */
 
-Route::middleware('auth')->prefix('dashboard')->name('portal.')->group(function () {
+Route::middleware(['auth', TrackActivity::class])->prefix('dashboard')->name('portal.')->group(function () {
 
     // Pengarah: /dashboard -> dashboard sesuai role
     Route::get('/', DashboardRedirectController::class)->name('dashboard');
@@ -161,6 +163,17 @@ Route::middleware('auth')->prefix('dashboard')->name('portal.')->group(function 
     Route::post('/pengajuan/{id}/evaluasi', [DosenEvaluationController::class, 'store'])
         ->middleware('role:dosen')
         ->name('submissions.evaluation.store');
+
+    // Data Kaprodi (data master khusus akun dengan role Kaprodi)
+    Route::get('/data-kaprodi', [PortalController::class, 'kaprodiData'])
+        ->middleware('role:super_admin')
+        ->name('kaprodi.index');
+
+    // Pemantauan aktivitas akun (khusus super admin)
+    Route::middleware('role:super_admin')->group(function () {
+        Route::get('/aktivitas-akun', [ActivityController::class, 'index'])->name('activity.index');
+        Route::get('/aktivitas-akun/{id}', [ActivityController::class, 'show'])->whereNumber('id')->name('activity.show');
+    });
 
     // Data master
     Route::get('/data/{type}', [PortalController::class, 'directory'])
@@ -273,6 +286,14 @@ Route::middleware('auth')->prefix('dashboard')->name('portal.')->group(function 
     Route::get('/laporan', [ReportController::class, 'index'])
         ->middleware('role:super_admin,admin_pijar_suar')
         ->name('reports.index');
+
+    Route::get('/laporan-ekspor/excel', [ReportController::class, 'exportExcel'])
+        ->middleware('role:super_admin,admin_pijar_suar')
+        ->name('reports.export');
+
+    Route::get('/laporan/{id}/excel', [ReportController::class, 'exportShowExcel'])
+        ->middleware('role:super_admin,admin_pijar_suar')
+        ->name('reports.export.show');
 
     Route::get('/laporan/{id}', [ReportController::class, 'show'])
         ->middleware('role:super_admin,admin_pijar_suar')

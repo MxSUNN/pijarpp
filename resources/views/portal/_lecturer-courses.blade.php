@@ -305,7 +305,7 @@
             search.disabled = !hasProdi || full;
 
             if (!hasProdi) {
-                search.placeholder = 'Pilih program studi dulu...';
+                search.placeholder = 'Pilih program studi terlebih dahulu...';
                 note.textContent = '';
             } else if (full) {
                 search.placeholder = '';

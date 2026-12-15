@@ -151,7 +151,7 @@
                 <article class="panel" style="display:grid;grid-template-columns:140px 1fr auto;align-items:center;gap:20px">
 
                     <strong>
-                        {{ \Carbon\Carbon::parse($x->date)->translatedFormat('d M Y') }}
+                        {{ \App\Support\DateId::full($x->date) }}
                     </strong>
 
                     <div>

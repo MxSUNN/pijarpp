@@ -153,6 +153,7 @@
                 id="estimated_schedule"
                 value="{{ old('estimated_schedule') }}"
             >
+            <div class="day-preview" id="preview_start" aria-live="polite"></div>
             @error('estimated_schedule')
                 <small class="error">{{ $message }}</small>
             @enderror
@@ -167,10 +168,11 @@
                 id="estimated_schedule_end"
                 value="{{ old('estimated_schedule_end') }}"
             >
+            <div class="day-preview" id="preview_end" aria-live="polite"></div>
             <small class="muted">
-                Opsional. Isi tanggal mulai dan selesai untuk rentang tanggal.
-                Kosongkan tanggal selesai jika kelas hanya 1 hari.
-                Rentang tidak boleh sama dengan pengajuan lain untuk mata kuliah dan semester yang sama.
+                Opsional. Isi tanggal mulai dan tanggal selesai untuk rentang tanggal.
+                Kosongkan tanggal selesai apabila kelas hanya berlangsung 1 hari.
+                Rentang tanggal tidak boleh sama dengan pengajuan lain untuk mata kuliah dan semester yang sama.
             </small>
             @error('estimated_schedule_end')
                 <small class="error">{{ $message }}</small>
@@ -183,8 +185,27 @@
                 const start = document.getElementById('estimated_schedule');
                 const end = document.getElementById('estimated_schedule_end');
                 if (!start || !end) return;
-                function sync() { end.min = start.value || ''; }
+                const hari = ['Minggu', 'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu'];
+                const bulan = ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'];
+
+                // Tampilkan hari agar tanggal mudah dikenali, contoh: Selasa, 15 Desember 2026
+                function label(v) {
+                    if (!v) return '';
+                    const p = v.split('-').map(Number);
+                    const d = new Date(p[0], p[1] - 1, p[2]);
+                    return hari[d.getDay()] + ', ' + d.getDate() + ' ' + bulan[d.getMonth()] + ' ' + d.getFullYear();
+                }
+
+                function sync() {
+                    end.min = start.value || '';
+                    document.getElementById('preview_start').textContent = label(start.value);
+                    document.getElementById('preview_end').textContent = label(end.value);
+                }
+
                 start.addEventListener('change', sync);
+                end.addEventListener('change', sync);
+                start.addEventListener('input', sync);
+                end.addEventListener('input', sync);
                 sync();
             })();
         </script>

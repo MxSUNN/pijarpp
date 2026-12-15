@@ -17,7 +17,7 @@
 
         @elseif(! $isOpen)
             <p class="muted">
-                Evaluasi belum dibuka. Formulir ini bisa diisi mulai hari pertemuan terakhir kelas.
+                Evaluasi belum dibuka. Formulir ini dapat diisi mulai hari pertemuan terakhir kelas.
             </p>
 
             

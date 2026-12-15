@@ -7,6 +7,11 @@
     <p class="eyebrow">Laporan</p>
     <h1 class="title">Laporan Pelaksanaan Kelas</h1>
 
+    <p class="muted">
+        Laporan dapat diunduh dalam format <strong>Excel</strong> agar prodi dapat melengkapi presensi atau evaluasi
+        yang belum terisi sebagai rekapan, atau dicetak dalam format <strong>PDF</strong> dari halaman tiap kelas.
+    </p>
+
     <form class="toolbar" method="get" action="{{ route('portal.reports.index') }}">
         <select name="period" onchange="this.form.submit()" aria-label="Filter periode">
             <option value="all" @selected(!$periodId)>Semua periode</option>
@@ -17,10 +22,14 @@
                 </option>
             @endforeach
         </select>
+
+        <a class="btn primary" href="{{ route('portal.reports.export', ['period' => $periodId ?: 'all']) }}">
+            <x-icon name="download" /> Ekspor semua ke Excel
+        </a>
     </form>
 
     <section class="panel" style="overflow-x:auto;">
-        <table style="width:100%; border-collapse:collapse;">
+        <table style="width:100%; border-collapse:collapse;" data-col-filter>
             <thead>
                 <tr style="text-align:left; border-bottom:1px solid #e5e7eb;">
                     <th style="padding:8px;">Kode</th>
@@ -55,10 +64,12 @@
                             {{ $practitionerEvals[$i->id] ?? 0 }} dari {{ $practitioners[$i->id] ?? 0 }}
                         </td>
                         <td style="padding:8px;">
-                            {{ in_array($i->id, $dosenEvals) ? '✔ Sudah' : 'Belum' }}
+                            {{ in_array($i->id, $dosenEvals) ? 'Sudah' : 'Belum' }}
                         </td>
                         <td style="padding:8px;">
-                            <a href="{{ route('portal.reports.show', $i->id) }}">Lihat laporan</a>
+                            <a class="link-action" href="{{ route('portal.reports.show', $i->id) }}">Lihat laporan <x-icon name="eye" :size="14" /></a>
+                            <br>
+                            <a class="link-action" href="{{ route('portal.reports.export.show', $i->id) }}">Unduh Excel <x-icon name="download" :size="14" /></a>
                         </td>
                     </tr>
                 @empty

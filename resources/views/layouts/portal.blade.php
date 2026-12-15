@@ -83,7 +83,7 @@
                     $urlPractitioners,
                     $urlPartners,
                     $urlStudyPrograms
-                ], true) || request()->routeIs('portal.courses*');
+                ], true) || request()->routeIs('portal.courses*', 'portal.kaprodi*');
             @endphp
 
             <nav class="nav">
@@ -202,6 +202,15 @@
                                 </a>
                             @endif
 
+                            @if($role === 'super_admin')
+                                <a
+                                    class="{{ request()->routeIs('portal.kaprodi*') ? 'active' : '' }}"
+                                    href="{{ route('portal.kaprodi.index') }}"
+                                >
+                                    Data Kaprodi
+                                </a>
+                            @endif
+
                             @if($canLihatDosenPraktisi)
                                 <a
                                     class="{{ $urlNow === $urlStudyPrograms ? 'active' : '' }}"
@@ -260,7 +269,7 @@
                         class="{{ request()->routeIs('portal.import*') ? 'active' : '' }}"
                         href="{{ route('portal.import') }}"
                     >
-                        Import Data
+                        Impor Data
                     </a>
 
                     <a
@@ -268,6 +277,13 @@
                         href="{{ route('portal.administration', 'audit') }}"
                     >
                         Audit Log
+                    </a>
+
+                    <a
+                        class="{{ request()->routeIs('portal.activity*') ? 'active' : '' }}"
+                        href="{{ route('portal.activity.index') }}"
+                    >
+                        Aktivitas Akun
                     </a>
 
                 {{-- PANDUAN --}}
@@ -386,6 +402,7 @@
     </div>
 
     @include('portal.partials.notif-assets')
+    @include('portal.partials.column-filters')
 
 </body>
 

@@ -1,6 +1,8 @@
 {{-- Progress pengajuan: 5 langkah. Dipakai di detail pengajuan untuk semua role. --}}
 @php
     $pSteps = $progress['steps'];
+    $viewerRole = auth()->user()->role;
+    $myTask = \App\Support\SubmissionProgress::taskFor($viewerRole, $progress);
     $pWaiting = collect($pSteps)->filter(fn ($st) => in_array($st['state'], ['waiting', 'revision', 'rejected'], true));
 @endphp
 
@@ -8,6 +10,21 @@
     <div class="pstep-head">
         <h3 style="margin:0">Progress pengajuan</h3>
         <small class="muted">{{ $progress['done'] }} dari {{ $progress['total'] }} langkah selesai</small>
+    </div>
+
+    {{-- Status tugas sesuai role yang sedang melihat --}}
+    <div style="margin:4px 0 10px">
+        @if($myTask['state'] === 'done')
+            <span class="chip chip--done"><x-icon name="check" :size="14" /> {{ $myTask['label'] }}</span>
+        @elseif($myTask['state'] === 'wait')
+            <span class="chip chip--wait"><x-icon name="clock" :size="14" /> {{ $myTask['label'] }}</span>
+        @else
+            <span class="chip chip--idle"><x-icon name="minus" :size="14" /> {{ $myTask['label'] }}</span>
+        @endif
+
+        @if($myTask['hint'])
+            <small class="muted" style="margin-left:6px">{{ $myTask['hint'] }}</small>
+        @endif
     </div>
 
     <ol class="pstep">
@@ -26,13 +43,19 @@
                 </span>
                 <strong class="pstep-title">{{ $st['title'] }}</strong>
                 <span class="pstep-desc">{{ $st['desc'] }}</span>
+
+                @if(in_array($viewerRole, $st['owners'] ?? [], true))
+                    <span class="chip {{ $st['state'] === 'done' ? 'chip--done' : 'chip--wait' }}" style="margin-top:4px">
+                        Tugas Anda{{ $st['state'] === 'done' ? ': selesai' : '' }}
+                    </span>
+                @endif
             </li>
         @endforeach
     </ol>
 
     @if($pWaiting->isNotEmpty())
         <div class="pstep-wait">
-            <strong>Yang masih ditunggu</strong>
+            <strong>Tahapan yang masih menunggu penyelesaian</strong>
             <ul>
                 @foreach($pWaiting as $st)
                     <li>{{ $st['desc'] }}</li>

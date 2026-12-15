@@ -1,0 +1,147 @@
+/* ==========================================================
+   TAMBAHAN: tautan yang jelas bisa diklik, ikon, status,
+   filter kolom, dan matriks presensi
+========================================================== */
+
+.icon { flex: none; vertical-align: -3px; }
+
+/* Tautan teks biasa di area konten (tanpa kelas) dibuat jelas sebagai tautan */
+.main a:not([class]),
+.link-action {
+    color: #1d4ed8;
+    font-weight: 600;
+    text-decoration: underline;
+    text-decoration-thickness: 1.5px;
+    text-underline-offset: 3px;
+    cursor: pointer;
+}
+
+.main a:not([class]):hover,
+.link-action:hover {
+    color: #1e3a8a;
+    background: #eaf0ff;
+    border-radius: 4px;
+}
+
+.main a:not([class]):focus-visible,
+.link-action:focus-visible,
+.link-wa:focus-visible {
+    outline: 3px solid #93b4ff;
+    outline-offset: 2px;
+    border-radius: 6px;
+}
+
+/* Tautan yang membuka halaman lain / tautan luar */
+.link-action .icon { margin-left: 4px; }
+
+/* Tombol WhatsApp */
+.link-wa {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 5px 11px;
+    border-radius: 999px;
+    background: #25d366;
+    color: #06361a !important;
+    font-size: 13px;
+    font-weight: 700;
+    text-decoration: none !important;
+    box-shadow: 0 1px 0 rgba(0, 0, 0, .12);
+    transition: transform .12s, box-shadow .12s, background .12s;
+}
+
+.link-wa:hover {
+    background: #1fb855;
+    transform: translateY(-1px);
+    box-shadow: 0 4px 10px rgba(31, 184, 85, .35);
+}
+
+/* Chip status tugas dan status akun */
+.chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 4px 10px;
+    border-radius: 999px;
+    border: 1px solid transparent;
+    font-size: 12px;
+    font-weight: 700;
+    line-height: 1.3;
+    white-space: nowrap;
+}
+
+.chip--done    { background: #e3f5ea; border-color: #b9e4c9; color: #176339; }
+.chip--wait    { background: #fff1de; border-color: #f6cf9b; color: #9a4a06; }
+.chip--idle    { background: #eef0ee; border-color: #d8dcd8; color: #4d5750; }
+.chip--online  { background: #e3f5ea; border-color: #9fd9b5; color: #176339; }
+.chip--offline { background: #f1f2f1; border-color: #d8dcd8; color: #4d5750; }
+.chip--danger  { background: #fdecea; border-color: #f3b7b1; color: #b42318; }
+.chip--info    { background: #e8f0fe; border-color: #bdd0fb; color: #1d4ed8; }
+
+.dot { width: 8px; height: 8px; border-radius: 50%; background: currentColor; display: inline-block; }
+.chip--online .dot { box-shadow: 0 0 0 3px rgba(37, 211, 102, .25); }
+
+/* Filter kolom di bawah judul tabel */
+tr.col-filters th {
+    padding: 6px 8px;
+    background: #f7faf8;
+    font-weight: 400;
+    text-transform: none;
+    letter-spacing: normal;
+}
+
+tr.col-filters select,
+tr.col-filters input {
+    width: 100%;
+    min-width: 90px;
+    max-width: 220px;
+    padding: 6px 8px;
+    font: inherit;
+    font-size: 12.5px;
+    color: #1c3329;
+    background: #fff;
+    border: 1px solid #cbd8d0;
+    border-radius: 8px;
+}
+
+tr.col-filters select:focus,
+tr.col-filters input:focus { outline: 2px solid #93c9a9; border-color: #4a9b6c; }
+
+tr.col-filters .is-active { border-color: #1f7a4d; background: #eefaf2; font-weight: 600; }
+
+.col-filter-info {
+    display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;
+    margin: 8px 0 0; font-size: 13px; color: var(--color-muted);
+}
+
+.col-filter-reset {
+    border: 0; background: none; padding: 2px 4px; font: inherit; font-weight: 700;
+    color: #1d4ed8; text-decoration: underline; text-underline-offset: 3px; cursor: pointer;
+}
+
+/* Matriks presensi praktisi */
+.att-matrix { border-collapse: collapse; width: 100%; font-size: 13.5px; }
+.att-matrix th, .att-matrix td { border: 1px solid #e1e9e4; padding: 8px 10px; text-align: center; vertical-align: middle; }
+.att-matrix th:first-child, .att-matrix td:first-child { text-align: left; min-width: 170px; }
+.att-cell { display: inline-flex; flex-direction: column; align-items: center; gap: 2px; font-weight: 700; }
+.att-cell small { font-weight: 400; color: #56625a; }
+.att-yes  { color: #176339; background: #e3f5ea; }
+.att-no   { color: #9a4a06; background: #fff1de; }
+.att-wait { color: #6b756e; background: #f3f5f3; }
+.att-cell-wrap { border-radius: 10px; padding: 5px 9px; }
+
+/* Ringkasan (kartu angka kecil) */
+.mini-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 12px; margin: 14px 0; }
+.mini-stat { background: #fff; border: 1px solid var(--color-line); border-radius: 14px; padding: 14px 16px; }
+.mini-stat b { display: block; font-size: 26px; color: var(--color-pijar); line-height: 1.1; }
+.mini-stat span { font-size: 13px; color: var(--color-muted); }
+
+/* Bilah filter */
+.filter-bar { display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-end; margin: 4px 0 14px; }
+.filter-bar label { display: flex; flex-direction: column; gap: 4px; font-size: 12.5px; font-weight: 600; color: #3f4d44; }
+.filter-bar select, .filter-bar input { min-width: 150px; padding: 8px 10px; font: inherit; font-size: 13.5px; border: 1px solid #cbd8d0; border-radius: 10px; background: #fff; }
+
+.time-cell { white-space: nowrap; }
+.time-cell small { display: block; color: #56625a; }
+
+.day-preview { margin-top: 6px; font-size: 13px; font-weight: 700; color: #176339; }

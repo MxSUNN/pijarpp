@@ -46,7 +46,7 @@ class PublicAttendanceController extends Controller
         // Aturan: presensi hanya pada hari pertemuan
         if (Carbon::parse($meeting->date)->toDateString() !== now()->toDateString()) {
             return back()->withErrors([
-                'attendance' => 'Presensi hanya bisa diisi pada hari pertemuan.',
+                'attendance' => 'Presensi hanya dapat diisi pada hari pertemuan.',
             ]);
         }
 
@@ -69,7 +69,7 @@ class PublicAttendanceController extends Controller
             ->join('practitioners', 'practitioners.id', '=', 'submission_practitioner.practitioner_id')
             ->join('submissions', 'submissions.id', '=', 'submission_practitioner.submission_id')
             ->where('submission_practitioner.token', $token)
-            // Praktisi kini bisa ditugaskan sebelum Approved; presensi baru aktif setelah disetujui
+            // Praktisi kini dapat ditugaskan sebelum Approved; presensi baru aktif setelah disetujui
             ->where('submissions.approval_status', 'approved')
             ->first([
                 'submission_practitioner.id',

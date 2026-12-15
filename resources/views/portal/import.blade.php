@@ -1,15 +1,15 @@
 @extends('layouts.portal')
 
-@section('title', 'Import Data')
+@section('title', 'Impor Data')
 
 @section('content')
     <p class="eyebrow">ADMINISTRASI SISTEM</p>
 
-    <h1 class="title">Import Data</h1>
+    <h1 class="title">Impor Data</h1>
 
     <p class="muted">
         Unggah data program studi, mata kuliah, dosen, dan pengampu memakai template.
-        File diperiksa dulu tanpa menyimpan apa pun, lalu disimpan setelah Anda menekan Konfirmasi.
+        File diperiksa terlebih dahulu tanpa menyimpan data apa pun, kemudian data disimpan setelah Anda menekan Konfirmasi.
     </p>
 
     {{-- 1. TEMPLATE --}}
@@ -51,7 +51,7 @@
                     <tr>
                         <td><strong>program_studi</strong></td>
                         <td>nama_prodi</td>
-                        <td>Daftar nama prodi yang baku. Nama di matkul dan dosen harus sama persis.</td>
+                        <td>Daftar nama program studi yang baku. Nama pada mata kuliah dan dosen harus sama persis.</td>
                     </tr>
                     <tr>
                         <td><strong>matkul</strong></td>
@@ -66,15 +66,15 @@
                     <tr>
                         <td><strong>pengampu</strong></td>
                         <td>email_dosen, kode_matkul</td>
-                        <td>Satu baris per pasangan. Maksimal 4 matkul per dosen, program studinya harus sama.</td>
+                        <td>Satu baris per pasangan. Maksimal 4 mata kuliah per dosen, dengan program studi yang sama.</td>
                     </tr>
                 </tbody>
             </table>
         </div>
 
         <p class="muted" style="margin-bottom:0">
-            Import ulang aman: data yang sudah ada diperbarui, bukan digandakan.
-            Dosen yang tercantum di pengampu: daftar matkulnya diganti sesuai file.
+            Impor ulang aman: data yang sudah ada diperbarui, bukan digandakan.
+            Untuk dosen yang tercantum pada sheet pengampu, daftar mata kuliahnya diganti sesuai isi file.
         </p>
     </section>
 

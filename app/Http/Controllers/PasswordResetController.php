@@ -23,14 +23,14 @@ class PasswordResetController
             'email' => ['required', 'email'],
         ]);
 
-        // Hanya akun aktif yang bisa meminta reset
+        // Hanya akun aktif yang dapat meminta reset
         Password::sendResetLink([
             'email' => $request->email,
             'is_active' => true,
         ]);
 
         // Pesan sengaja sama, apa pun hasilnya, supaya orang luar
-        // tidak bisa menebak email mana yang terdaftar.
+        // tidak dapat menebak email mana yang terdaftar.
         return back()->with(
             'status',
             'Jika email terdaftar dan akunnya aktif, tautan reset kata sandi sudah dikirim. Cek kotak masuk Anda.'

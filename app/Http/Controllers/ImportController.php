@@ -9,6 +9,10 @@ use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use PhpOffice\PhpSpreadsheet\IOFactory;
 use PhpOffice\PhpSpreadsheet\Spreadsheet;
+use PhpOffice\PhpSpreadsheet\Cell\Coordinate;
+use PhpOffice\PhpSpreadsheet\Cell\DataValidation;
+use PhpOffice\PhpSpreadsheet\Style\Alignment;
+use PhpOffice\PhpSpreadsheet\Style\Border;
 use PhpOffice\PhpSpreadsheet\Style\Fill;
 use PhpOffice\PhpSpreadsheet\Writer\Xlsx;
 
@@ -75,46 +79,208 @@ class ImportController extends Controller
         abort_unless($format === 'xlsx', 404);
 
         $book = new Spreadsheet();
+        $book->getProperties()->setTitle('Template Impor Data PIJAR-SUAR')->setCreator('PIJAR-SUAR');
 
-        // Sheet petunjuk (tidak ikut dibaca saat impor)
+        /* ---------- Rincian tiap sheet: warna, kolom, keterangan, contoh ---------- */
+        $detail = [
+            'program_studi' => [
+                'tab' => '1F7A4D',
+                'label' => 'Program studi',
+                'note' => 'Daftar nama program studi yang baku. Nama ini menjadi acuan untuk sheet matkul dan dosen.',
+                'columns' => [
+                    'nama_prodi' => ['Wajib', 'Nama program studi, harus unik', 'Business Information System', 34],
+                ],
+            ],
+            'matkul' => [
+                'tab' => '2F6FB0',
+                'label' => 'Mata kuliah',
+                'note' => 'Satu baris untuk satu mata kuliah. Mata kuliah dicocokkan lewat kode_matkul.',
+                'columns' => [
+                    'kode_matkul' => ['Wajib', 'Kode mata kuliah, unik', 'IS30613', 18],
+                    'nama_matkul' => ['Wajib', 'Nama mata kuliah', 'Sistem Operasi', 36],
+                    'sks' => ['Wajib', 'Angka 1 sampai 10', '3', 10],
+                    'program_studi' => ['Wajib', 'Pilih dari daftar, sama persis dengan sheet program_studi', 'Business Information System', 34],
+                ],
+            ],
+            'dosen' => [
+                'tab' => 'E98A35',
+                'label' => 'Dosen',
+                'note' => 'Satu baris untuk satu dosen. Dosen dicocokkan lewat email_kampus.',
+                'columns' => [
+                    'nama' => ['Wajib', 'Nama lengkap beserta gelar', 'Budi Santoso, M.Kom.', 30],
+                    'email_kampus' => ['Wajib', 'Email kampus, unik (dipakai sebagai kunci)', 'budi.santoso@kampus.ac.id', 32],
+                    'program_studi' => ['Wajib', 'Pilih dari daftar, sama persis dengan sheet program_studi', 'Business Information System', 34],
+                    'institusi' => ['Opsional', 'Nama institusi', 'Universitas Contoh', 26],
+                    'kontak' => ['Opsional', 'Nomor telepon atau kontak lain', '081234567890', 20],
+                    'nidn' => ['Opsional', 'Nomor Induk Dosen Nasional', '0012345678', 18],
+                    'aktif' => ['Opsional', 'Isi ya atau tidak. Kosong = aktif untuk dosen baru', 'ya', 10],
+                ],
+            ],
+            'pengampu' => [
+                'tab' => '7C4DB3',
+                'label' => 'Pengampu',
+                'note' => 'Satu baris untuk satu pasangan dosen dan mata kuliah. Maksimal 4 mata kuliah per dosen.',
+                'columns' => [
+                    'email_dosen' => ['Wajib', 'Email kampus dosen, harus ada di sheet dosen', 'budi.santoso@kampus.ac.id', 34],
+                    'kode_matkul' => ['Wajib', 'Kode mata kuliah, harus ada di sheet matkul', 'IS30613', 18],
+                ],
+            ],
+        ];
+
+        $thin = ['borderStyle' => Border::BORDER_THIN, 'color' => ['rgb' => 'D5E0DA']];
+
+        /* ---------- Sheet PETUNJUK (tidak ikut dibaca saat impor) ---------- */
         $guide = $book->getActiveSheet();
         $guide->setTitle('PETUNJUK');
+        $guide->getTabColor()->setRGB('14452E');
+        $guide->setShowGridlines(false);
 
-        $lines = [
-            ['PETUNJUK PENGISIAN - IMPORT DATA PIJAR-SUAR'],
-            [''],
-            ['1. Isi sheet program_studi, matkul, dosen, dan pengampu. Jangan ubah baris pertama (judul kolom).'],
-            ['2. Sheet yang tidak dipakai boleh dibiarkan kosong. Sheet PETUNJUK ini tidak ikut dibaca.'],
-            ['3. program_studi: daftar nama program studi yang baku. Nama di sheet matkul dan dosen harus sama persis dengan daftar ini.'],
-            ['   Contoh: Business Information System'],
-            ['4. matkul: kode_matkul | nama_matkul | sks (angka 1-10) | program_studi.'],
-            ['   Contoh: IS30613 | Sistem Operasi | 3 | Business Information System'],
-            ['5. dosen: nama | email_kampus | program_studi | institusi | kontak | nidn | aktif.'],
-            ['   email_kampus wajib dan unik (dipakai sebagai kunci). institusi, kontak, nidn boleh kosong.'],
-            ['   aktif diisi ya atau tidak. Kosong = aktif untuk dosen baru, dan tidak mengubah status dosen yang sudah ada.'],
-            ['6. pengampu: email_dosen | kode_matkul. Satu baris untuk satu pasangan dosen dan mata kuliah.'],
-            ['   Maksimal 4 mata kuliah per dosen. Program studi dosen dan mata kuliah harus sama.'],
-            ['7. Import ulang aman: matkul dicocokkan lewat kode_matkul, dosen lewat email_kampus.'],
-            ['   Dosen yang tercantum di sheet pengampu: daftar mata kuliahnya diganti sesuai file ini.'],
-            ['8. Setelah diunggah, sistem memeriksa dulu dan menampilkan laporan. Data baru disimpan setelah Anda menekan Konfirmasi.'],
+        foreach (['A' => 18, 'B' => 18, 'C' => 12, 'D' => 52, 'E' => 34] as $col => $w) {
+            $guide->getColumnDimension($col)->setWidth($w);
+        }
+
+        $guide->setCellValue('A1', 'TEMPLATE IMPOR DATA PIJAR-SUAR');
+        $guide->mergeCells('A1:E1');
+        $guide->getStyle('A1:E1')->applyFromArray([
+            'font' => ['bold' => true, 'size' => 18, 'color' => ['rgb' => 'FFFFFF']],
+            'fill' => ['fillType' => Fill::FILL_SOLID, 'startColor' => ['rgb' => '14452E']],
+            'alignment' => ['vertical' => Alignment::VERTICAL_CENTER, 'indent' => 1],
+        ]);
+        $guide->getRowDimension(1)->setRowHeight(40);
+
+        $guide->setCellValue('A2', 'Isi sheet program_studi, matkul, dosen, dan pengampu. Baris pertama (judul kolom) jangan diubah. Sheet PETUNJUK ini tidak ikut dibaca saat impor.');
+        $guide->mergeCells('A2:E2');
+        $guide->getStyle('A2')->applyFromArray([
+            'font' => ['italic' => true, 'color' => ['rgb' => '4D5F55']],
+            'alignment' => ['wrapText' => true, 'vertical' => Alignment::VERTICAL_CENTER, 'indent' => 1],
+        ]);
+        $guide->getRowDimension(2)->setRowHeight(34);
+
+        // Tabel kolom per sheet
+        $guide->setCellValue('A4', 'KOLOM PADA SETIAP SHEET');
+        $guide->getStyle('A4')->getFont()->setBold(true)->setSize(13)->getColor()->setRGB('14452E');
+
+        $row = 5;
+        $guide->fromArray([['Sheet', 'Kolom', 'Status', 'Keterangan', 'Contoh isi']], null, 'A' . $row);
+        $guide->getStyle("A{$row}:E{$row}")->applyFromArray([
+            'font' => ['bold' => true, 'color' => ['rgb' => 'FFFFFF']],
+            'fill' => ['fillType' => Fill::FILL_SOLID, 'startColor' => ['rgb' => '1F7A4D']],
+            'alignment' => ['vertical' => Alignment::VERTICAL_CENTER, 'indent' => 1],
+        ]);
+        $guide->getRowDimension($row)->setRowHeight(26);
+        $row++;
+
+        foreach ($detail as $sheetName => $d) {
+            $first = true;
+
+            foreach ($d['columns'] as $col => [$status, $desc, $example]) {
+                $guide->fromArray([[$first ? $sheetName : '', $col, $status, $desc, $example]], null, 'A' . $row);
+
+                $guide->getStyle("A{$row}")->getFont()->setBold(true)->getColor()->setRGB($d['tab']);
+                $guide->getStyle("C{$row}")->applyFromArray([
+                    'font' => ['bold' => true, 'color' => ['rgb' => $status === 'Wajib' ? '9A1B1B' : '56625A']],
+                ]);
+                $guide->getStyle("A{$row}:E{$row}")->getAlignment()->setVertical(Alignment::VERTICAL_CENTER)->setWrapText(true);
+                $guide->getStyle("A{$row}:E{$row}")->getBorders()->getBottom()->applyFromArray($thin);
+
+                if ($first) {
+                    $guide->getStyle("A{$row}:E{$row}")->getBorders()->getTop()->applyFromArray(['borderStyle' => Border::BORDER_MEDIUM, 'color' => ['rgb' => $d['tab']]]);
+                }
+
+                $first = false;
+                $row++;
+            }
+        }
+
+        $row += 1;
+        $guide->setCellValue('A' . $row, 'ATURAN PENTING');
+        $guide->getStyle('A' . $row)->getFont()->setBold(true)->setSize(13)->getColor()->setRGB('14452E');
+        $row++;
+
+        $rules = [
+            'Nama program studi pada sheet matkul dan dosen harus sama persis dengan sheet program_studi.',
+            'Mata kuliah dicocokkan lewat kode_matkul, dosen dicocokkan lewat email_kampus.',
+            'Satu dosen maksimal mengampu 4 mata kuliah, dan program studi dosen dengan mata kuliah harus sama.',
+            'Impor ulang aman: data yang sudah ada diperbarui, bukan digandakan.',
+            'Untuk dosen yang tercantum pada sheet pengampu, daftar mata kuliahnya diganti sesuai isi file ini.',
+            'Setelah diunggah, sistem memeriksa file terlebih dahulu dan menampilkan laporan. Data baru disimpan setelah Anda menekan Konfirmasi.',
+            'Arahkan kursor ke judul kolom pada setiap sheet untuk melihat catatan pengisian.',
         ];
-        $guide->fromArray($lines, null, 'A1');
-        $guide->getColumnDimension('A')->setWidth(120);
-        $guide->getStyle('A1')->getFont()->setBold(true)->setSize(14);
 
+        foreach ($rules as $i => $text) {
+            $guide->setCellValue('A' . $row, ($i + 1) . '.  ' . $text);
+            $guide->mergeCells("A{$row}:E{$row}");
+            $guide->getStyle("A{$row}")->getAlignment()->setWrapText(true)->setVertical(Alignment::VERTICAL_CENTER)->setIndent(1);
+            $guide->getStyle("A{$row}:E{$row}")->getFill()->setFillType(Fill::FILL_SOLID)->getStartColor()->setRGB($i % 2 ? 'FFFFFF' : 'F4F8F6');
+            $guide->getRowDimension($row)->setRowHeight(30);
+            $row++;
+        }
+
+        /* ---------- Sheet data ---------- */
         foreach (self::TABLES as $name => $def) {
+            $d = $detail[$name];
+
             $ws = $book->createSheet();
             $ws->setTitle($name);
+            $ws->getTabColor()->setRGB($d['tab']);
+
+            // Baris pertama tetap berisi judul kolom apa adanya (dipakai untuk mengenali sheet)
             $ws->fromArray([$def['headers']], null, 'A1');
+            $ws->getRowDimension(1)->setRowHeight(30);
 
-            $last = chr(64 + count($def['headers']));
-            $ws->getStyle("A1:{$last}1")->getFont()->setBold(true);
-            $ws->getStyle("A1:{$last}1")->getFill()
-                ->setFillType(Fill::FILL_SOLID)
-                ->getStartColor()->setRGB('E8F1EC');
+            foreach ($def['headers'] as $i => $header) {
+                $colLetter = Coordinate::stringFromColumnIndex($i + 1);
+                $info = $d['columns'][$header] ?? ['Opsional', '', '', 20];
+                $required = $info[0] === 'Wajib';
 
-            foreach (range('A', $last) as $col) {
-                $ws->getColumnDimension($col)->setWidth(24);
+                $ws->getColumnDimension($colLetter)->setWidth($info[3]);
+
+                // Kolom wajib: hijau tua. Kolom opsional: hijau muda.
+                $ws->getStyle("{$colLetter}1")->applyFromArray([
+                    'font' => ['bold' => true, 'color' => ['rgb' => $required ? 'FFFFFF' : '14452E']],
+                    'fill' => ['fillType' => Fill::FILL_SOLID, 'startColor' => ['rgb' => $required ? $d['tab'] : 'DDEBE3']],
+                    'alignment' => ['horizontal' => Alignment::HORIZONTAL_CENTER, 'vertical' => Alignment::VERTICAL_CENTER],
+                    'borders' => ['allBorders' => $thin],
+                ]);
+
+                // Catatan pengisian saat kursor diarahkan ke judul kolom
+                $comment = $ws->getComment("{$colLetter}1");
+                $comment->getText()->createTextRun(($required ? 'WAJIB' : 'OPSIONAL') . "\n" . $info[1] . ($info[2] !== '' ? "\nContoh: " . $info[2] : ''));
+                $comment->setWidth('260px')->setHeight('90px');
+
+                // Area isian: garis tipis dan teks rata kiri sampai baris 500
+                $ws->getStyle("{$colLetter}2:{$colLetter}500")->applyFromArray([
+                    'borders' => ['allBorders' => ['borderStyle' => Border::BORDER_HAIR, 'color' => ['rgb' => 'C9D6CE']]],
+                    'alignment' => ['vertical' => Alignment::VERTICAL_CENTER],
+                ]);
+
+                // Kolom berisi angka panjang (kode, kontak, NIDN) disimpan sebagai teks agar tidak berubah
+                if (in_array($header, ['kode_matkul', 'kontak', 'nidn'], true)) {
+                    $ws->getStyle("{$colLetter}2:{$colLetter}500")->getNumberFormat()->setFormatCode('@');
+                }
+
+                // Pilihan isian
+                if ($header === 'sks') {
+                    $v = $ws->getDataValidation("{$colLetter}2:{$colLetter}500");
+                    $v->setType(DataValidation::TYPE_WHOLE)->setOperator(DataValidation::OPERATOR_BETWEEN)
+                        ->setFormula1('1')->setFormula2('10')->setAllowBlank(true)
+                        ->setShowErrorMessage(true)->setErrorTitle('SKS tidak valid')->setError('Isi angka 1 sampai 10.');
+                }
+
+                if ($header === 'aktif') {
+                    $v = $ws->getDataValidation("{$colLetter}2:{$colLetter}500");
+                    $v->setType(DataValidation::TYPE_LIST)->setAllowBlank(true)->setShowDropDown(true)
+                        ->setFormula1('"ya,tidak"')
+                        ->setShowErrorMessage(true)->setErrorTitle('Pilihan tidak valid')->setError('Pilih ya atau tidak.');
+                }
+
+                if ($header === 'program_studi' && $name !== 'program_studi') {
+                    $v = $ws->getDataValidation("{$colLetter}2:{$colLetter}500");
+                    $v->setType(DataValidation::TYPE_LIST)->setAllowBlank(true)->setShowDropDown(true)
+                        ->setFormula1('program_studi!$A$2:$A$200')
+                        ->setShowErrorMessage(true)->setErrorTitle('Program studi tidak dikenal')
+                        ->setError('Pilih dari daftar pada sheet program_studi.');
+                }
             }
 
             $ws->freezePane('A2');
@@ -146,7 +312,7 @@ class ImportController extends Controller
 
         if (! Schema::hasColumn('lecturers', 'email')) {
             return back()->withErrors([
-                'files' => 'Kolom email dosen belum ada di database. Jalankan "php artisan migrate" dulu.',
+                'files' => 'Kolom email dosen belum ada di database. Jalankan "php artisan migrate" terlebih dahulu.',
             ]);
         }
 
@@ -158,7 +324,7 @@ class ImportController extends Controller
             try {
                 $sheets = $this->readFile($file);
             } catch (\Throwable $e) {
-                $readErrors[] = $file->getClientOriginalName() . ': file tidak bisa dibaca (' . $e->getMessage() . ').';
+                $readErrors[] = $file->getClientOriginalName() . ': file tidak dapat dibaca (' . $e->getMessage() . ').';
                 continue;
             }
 
@@ -196,7 +362,7 @@ class ImportController extends Controller
         $errors = array_merge($readErrors, $result['errors']);
 
         if (! array_filter($tables) && ! $readErrors) {
-            $errors[] = 'Tidak ada data yang bisa dibaca. Pastikan baris pertama memakai judul kolom dari template.';
+            $errors[] = 'Tidak ada data yang dapat dibaca. Pastikan baris pertama memakai judul kolom dari template.';
         }
 
         if ($errors) {
@@ -333,14 +499,7 @@ class ImportController extends Controller
             ->map(fn ($value, $label) => "{$label}: {$value}")
             ->implode(', ');
 
-        DB::table('audit_logs')->insert([
-            'user_id'    => $request->user()->id,
-            'action'     => 'create',
-            'subject'    => 'import',
-            'details'    => 'Import data. ' . $ringkasan,
-            'created_at' => now(),
-            'updated_at' => now(),
-        ]);
+        \App\Support\ActivityLogger::audit($request, 'create', 'import', 'Impor data. ' . $ringkasan);
 
         Storage::disk('local')->delete($path);
         session()->forget('import_token');

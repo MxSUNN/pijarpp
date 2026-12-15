@@ -42,7 +42,7 @@
 
         <div class="row">
             <div>
-                <strong>{{ \Carbon\Carbon::parse($s->date)->format('d/m/Y') }}</strong><br>
+                <strong>{{ \App\Support\DateId::full($s->date) }}</strong><br>
                 <span class="muted">{{ $s->time }} · {{ $s->location }}</span>
             </div>
 

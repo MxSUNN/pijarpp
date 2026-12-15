@@ -1,20 +1,26 @@
 @php
+    use App\Support\DateId;
+    use App\Support\SubmissionProgress;
+
     // Pengajuan yang sudah Selesai (lihat App\Support\SubmissionCompletion)
-    // $items bisa paginator (Daftar Pengajuan) atau collection biasa (dashboard)
+    // $items dapat paginator (Daftar Pengajuan) atau collection biasa (dashboard)
     $rows = $items instanceof \Illuminate\Contracts\Pagination\Paginator ? $items->items() : $items;
     $completedIds = array_flip(\App\Support\SubmissionCompletion::completedIds(collect($rows)->pluck('id')));
-    $progressMap = \App\Support\SubmissionProgress::forMany($rows);
+    $progressMap = SubmissionProgress::forMany($rows);
+    $viewerRole = auth()->user()->role;
 @endphp
 
 
 <div style="overflow:auto">
-    <table>
+    <table data-col-filter>
         <thead>
             <tr>
                 <th>Pengajuan</th>
                 <th>Program Studi</th>
                 <th>Periode</th>
-                <th>Approval</th>
+                <th>Rencana Pelaksanaan</th>
+                <th>Status Persetujuan</th>
+                <th>Tugas Anda</th>
                 <th>Praktisi</th>
                 <th>Mitra</th>
                 <th></th>
@@ -47,7 +53,22 @@
                         @endif
                     </td>
 
-                    {{-- Status approval --}}
+                    {{-- Rencana pelaksanaan beserta hari --}}
+                    <td>
+                        @if(!empty($x->estimated_schedule))
+                            @if(!empty($x->estimated_schedule_end) && $x->estimated_schedule_end !== $x->estimated_schedule)
+                                {{ DateId::full($x->estimated_schedule) }}
+                                <br>
+                                <small class="muted">s.d. {{ DateId::full($x->estimated_schedule_end) }}</small>
+                            @else
+                                {{ DateId::full($x->estimated_schedule) }}
+                            @endif
+                        @else
+                            <span class="muted">Belum ditentukan</span>
+                        @endif
+                    </td>
+
+                    {{-- Status persetujuan --}}
                     <td>
                         @php
                             $statusLabels = [
@@ -67,6 +88,8 @@
                                 $statusLabel = 'Selesai';
                                 $statusClass = 'completed';
                             }
+
+                            $prog = $progressMap[$x->id] ?? null;
                         @endphp
 
                         <span class="badge badge--status badge--{{ $statusClass }}"
@@ -74,30 +97,55 @@
                             {{ $statusLabel }}
                         </span>
 
-                        @php
-                            $prog = $progressMap[$x->id] ?? null;
-                            $next = $prog ? collect($prog['steps'])->first(fn ($st) => in_array($st['state'], ['waiting', 'revision', 'rejected'], true)) : null;
-                        @endphp
-
                         @if($prog)
                             <br>
-                            <small class="muted" title="{{ $next['desc'] ?? 'Semua langkah selesai' }}">
-                                {{ $prog['done'] }}/{{ $prog['total'] }} langkah
-                                @if($next)
-                                    · {{ \Illuminate\Support\Str::limit($next['desc'], 42) }}
-                                @endif
-                            </small>
+                            <small class="muted">{{ $prog['done'] }} dari {{ $prog['total'] }} langkah selesai</small>
+                        @endif
+                    </td>
+
+                    {{-- Status tugas sesuai role yang sedang melihat --}}
+                    <td>
+                        @if($prog)
+                            @php $task = SubmissionProgress::taskFor($viewerRole, $prog); @endphp
+
+                            @if($task['state'] === 'done')
+                                <span class="chip chip--done" title="{{ $task['hint'] }}">
+                                    <x-icon name="check" :size="14" /> {{ $task['label'] }}
+                                </span>
+                            @elseif($task['state'] === 'wait')
+                                <span class="chip chip--wait" title="{{ $task['hint'] }}">
+                                    <x-icon name="clock" :size="14" /> {{ $task['label'] }}
+                                </span>
+                            @else
+                                <span class="chip chip--idle" title="{{ $task['hint'] }}">
+                                    <x-icon name="minus" :size="14" /> {{ $task['label'] }}
+                                </span>
+                            @endif
+
+                            @if($task['hint'])
+                                <br><small class="muted">{{ $task['hint'] }}</small>
+                            @endif
+                        @else
+                            <span class="muted">—</span>
                         @endif
                     </td>
 
                     {{-- Status praktisi --}}
                     <td>
-                        {{ $x->practitioner_status }}
+                        @if($x->practitioner_status === 'assigned')
+                            <span class="chip chip--done">Sudah ditentukan</span>
+                        @else
+                            <span class="chip chip--wait">Belum ditentukan</span>
+                        @endif
                     </td>
 
                     {{-- Status mitra --}}
                     <td>
-                        {{ $x->partner_status }}
+                        @if($x->partner_status === 'assigned')
+                            <span class="chip chip--done">Sudah ditentukan</span>
+                        @else
+                            <span class="chip chip--wait">Belum ditentukan</span>
+                        @endif
                     </td>
 
                     {{-- Tombol detail --}}
@@ -113,7 +161,7 @@
 
             @empty
                 <tr>
-                    <td colspan="7" class="muted">
+                    <td colspan="9" class="muted">
                         Belum ada data.
                     </td>
                 </tr>

@@ -13,13 +13,14 @@
         ])
 
         <div style="overflow:auto">
-            <table>
+            <table data-col-filter>
                 <thead>
                     <tr>
                         <th>Nama</th>
                         <th>Program studi</th>
                         <th>Fakultas / Kode</th>
                         <th>Status</th>
+                        <th>Terakhir online</th>
                         <th>Aksi</th>
                     </tr>
                 </thead>
@@ -38,6 +39,9 @@
                             </td>
                             <td>
                                 <span class="badge">{{ $x->is_active ? 'Aktif' : 'Nonaktif' }}</span>
+                            </td>
+                            <td>
+                                {{ \App\Support\DateId::ago($x->last_seen_at, 'Belum pernah masuk') }}
                             </td>
                             <td>
                                 <div style="display:flex;gap:6px;flex-wrap:wrap">
@@ -69,7 +73,7 @@
 
                     @if($items->isEmpty())
                         <tr>
-                            <td colspan="5" class="muted">Belum ada akun Kaprodi.</td>
+                            <td colspan="6" class="muted">Belum ada akun Kaprodi.</td>
                         </tr>
                     @endif
                 </tbody>
@@ -88,9 +92,9 @@
 
     <section class="panel">
         <p class="muted">
-            Kaprodi adalah akun login dengan role Kaprodi. Untuk menambah Kaprodi baru, buat akun di
+            Kaprodi adalah akun dengan role Kaprodi. Untuk menambahkan Kaprodi baru, buat akun pada menu
             <a href="{{ route('portal.administration', ['type' => 'users', 'role' => 'kaprodi']) }}">Pengguna &amp; Role</a>
-            dan pilih role Kaprodi beserta program studinya.
+            kemudian pilih role Kaprodi beserta program studinya.
         </p>
     </section>
 @endsection

@@ -16,7 +16,7 @@
 <div class="wide"><button class="btn primary">Simpan peninjauan</button> <a class="btn secondary" href="{{route('portal.materials')}}">Kembali</a></div>
 </form>
 @else
-<p class="muted">Laporan ini berstatus {{$material->status}} dan tidak bisa ditinjau.</p>
+<p class="muted">Laporan ini berstatus {{$material->status}} dan tidak dapat ditinjau.</p>
 @if($material->review_note)<section class="panel"><small class="muted">Catatan peninjau</small><p><strong>{{$material->review_note}}</strong></p></section>@endif
 @endif
 @endsection

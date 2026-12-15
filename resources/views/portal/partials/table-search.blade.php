@@ -1,6 +1,6 @@
 {{--
     Kotak pencarian untuk tabel di panel yang sama.
-    Baris yang bisa dicari diberi atribut data-search-row; yang dicari adalah tiga kolom pertama.
+    Baris yang dapat dicari diberi atribut data-search-row; yang dicari adalah tiga kolom pertama.
 
     placeholder : teks petunjuk
     form        : (opsional) id form filter, supaya kata kunci ikut terkirim

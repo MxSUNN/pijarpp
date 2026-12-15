@@ -37,7 +37,7 @@
             <thead>
                 <tr>
                     <th style="width:80px">Pertemuan<br><small class="muted">Contoh: Ke-1</small></th>
-                    <th style="min-width:150px">Tanggal &amp; jam<br><small class="muted">Contoh: 15/01/2027, 09:00–11:00</small></th>
+                    <th style="min-width:150px">Tanggal &amp; jam<br><small class="muted">Contoh: Jumat, 15 Januari 2027, 09:00–11:00</small></th>
                     <th>Lokasi<br><small class="muted">Contoh: Smart Class</small></th>
                     <th style="min-width:180px">Topik / Materi<br><small class="muted">Contoh: Penerapan algoritma sorting di industri</small></th>
                     <th style="min-width:180px">Sub-CPMK<br><small class="muted">Contoh: Mahasiswa mampu menjelaskan penggunaan sorting pada sistem nyata</small></th>
@@ -65,7 +65,7 @@
                         <td><strong>Ke-{{ $r->meeting_no }}</strong></td>
                         <td>
                             @if($r->date)
-                                {{ \Carbon\Carbon::parse($r->date)->format('d/m/Y') }}<br>{{ $r->time }}
+                                {{ \App\Support\DateId::full($r->date) }}<br>{{ $r->time }}
                             @else
                                 <span style="color:#b45309;font-weight:600">Tanggal belum diisi</span>
                             @endif
@@ -99,7 +99,7 @@
                 @foreach($unlinked as $s)
                     <tr>
                         <td class="muted">—</td>
-                        <td>{{ \Carbon\Carbon::parse($s->date)->format('d/m/Y') }}<br>{{ $s->time }}</td>
+                        <td>{{ \App\Support\DateId::full($s->date) }}<br>{{ $s->time }}</td>
                         <td>{{ $s->location }}</td>
                         <td colspan="4" class="muted">{{ $s->title ?? 'Jadwal tanpa RPS mini (data lama)' }}</td>
                         @if($canEdit)
@@ -130,7 +130,7 @@
             <p class="muted wide" style="margin:0">
                 Memilih nomor pertemuan yang sudah ada akan memperbarui pertemuan itu.
                 @if($isScheduleAdmin && $isApproved)
-                    Sebagai super admin Anda bisa mengubah kapan saja, dosen dan kaprodi akan diberi notifikasi.
+                    Sebagai super admin Anda dapat mengubah kapan saja, dosen dan kaprodi akan diberi notifikasi.
                 @endif
             </p>
 
@@ -175,7 +175,7 @@
             <label>
                 <span>Tanggal</span>
                 <input class="input" type="date" name="date" value="{{ old('date') }}">
-                <small class="muted">Contoh: 15/01/2027. Boleh dikosongkan dulu sebagai draf, tapi semua tanggal harus terisi sebelum menekan "Selesai menentukan pertemuan".</small>
+                <small class="muted">Tanggal boleh dikosongkan sementara sebagai draf, tetapi seluruh tanggal harus terisi sebelum menekan "Selesai menentukan pertemuan".</small>
                 @error('date') <small class="meeting-error">{{ $message }}</small> @enderror
             </label>
 

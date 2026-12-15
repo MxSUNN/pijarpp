@@ -46,6 +46,7 @@ class PortalController extends Controller
         ],
         'practitioners' => [
             'name' => 'Nama',
+            'partner_id' => 'Mitra',
             'institution' => 'Institusi',
             'position' => 'Jabatan',
             'competencies' => 'Kompetensi',
@@ -156,6 +157,41 @@ class PortalController extends Controller
                 ->orWhere('code', 'like', $keyword));
         }
 
+        // Filter kolom: program studi, program, dosen, praktisi, mitra
+        $role = $request->user()->role;
+
+        if ($request->filled('prodi') && $role !== 'kaprodi') {
+            $query->where('study_program', $request->query('prodi'));
+        }
+
+        if (in_array($request->query('program'), ['PIJAR', 'SUAR'], true)) {
+            $query->where('program_type', $request->query('program'));
+        }
+
+        if ($request->filled('dosen') && $role !== 'dosen') {
+            $query->where('lecturer_id', (int) $request->query('dosen'));
+        }
+
+        if (in_array($request->query('praktisi'), ['assigned', 'not_assigned'], true)) {
+            $query->where('practitioner_status', $request->query('praktisi'));
+        }
+
+        if (in_array($request->query('mitra'), ['assigned', 'not_assigned'], true)) {
+            $query->where('partner_status', $request->query('mitra'));
+        }
+
+        // Pilihan isi dropdown filter (hanya yang ada pada data yang boleh dilihat role ini)
+        $scopeIds = (clone $baseQuery)->pluck('lecturer_id')->unique()->values();
+
+        $filterOptions = [
+            'prodi' => $role === 'kaprodi'
+                ? collect()
+                : (clone $baseQuery)->distinct()->orderBy('study_program')->pluck('study_program'),
+            'dosen' => $role === 'dosen'
+                ? collect()
+                : DB::table('lecturers')->whereIn('id', $scopeIds->all() ?: [0])->orderBy('name')->get(['id', 'name']),
+        ];
+
         // Pilihan jumlah pengajuan per halaman
         $perPage = (int) $request->input('per_page', 10);
 
@@ -171,6 +207,7 @@ class PortalController extends Controller
             'counts' => $counts,
             'periods' => AcademicPeriod::options(),
             'periodId' => $periodId,
+            'filterOptions' => $filterOptions,
         ]);
     }
 
@@ -313,6 +350,8 @@ class PortalController extends Controller
             $user->id
         );
 
+        $this->audit($request, 'create', 'submissions', "Pengajuan baru {$d['code']} untuk {$d['course_name']}");
+
         return redirect()->route('portal.submissions')
             ->with('success', 'Pengajuan berhasil dikirim.');
     }
@@ -334,6 +373,8 @@ class PortalController extends Controller
                 'practitioners.id',
                 'practitioners.name',
                 'practitioners.whatsapp',
+                'practitioners.partner_id',
+                'practitioners.institution',
                 'submission_practitioner.id as link_id',
                 'submission_practitioner.token',
             ]);
@@ -350,8 +391,23 @@ class PortalController extends Controller
             ->pluck('submission_practitioner_id')
             ->all();
 
+        // Presensi praktisi per pertemuan (ditampilkan tanpa perlu membuka link presensi)
+        $meetingSchedules = DB::table('schedules')
+            ->where('submission_id', $id)
+            ->orderBy('date')
+            ->orderBy('time')
+            ->get();
+
+        $attendanceMap = DB::table('attendances')
+            ->whereIn('schedule_id', $meetingSchedules->pluck('id')->all() ?: [0])
+            ->get(['schedule_id', 'submission_practitioner_id', 'checked_in_at'])
+            ->mapWithKeys(fn ($a) => [$a->schedule_id . '-' . $a->submission_practitioner_id => $a->checked_in_at])
+            ->all();
+
         return view('portal.submission-detail', [
             'item' => $item,
+            'meetingSchedules' => $meetingSchedules,
+            'attendanceMap' => $attendanceMap,
             'assignedPractitioners' => $assignedPractitioners,
             'assignedPartner' => $assignedPartner,
             'evaluatedLinks' => $evaluatedLinks,
@@ -387,10 +443,11 @@ class PortalController extends Controller
 
             // Dropdown hanya menampilkan praktisi aktif yang belum ditugaskan
             'practitioners' => DB::table('practitioners')
-                ->where('is_active', true)
-                ->whereNotIn('id', $assignedPractitioners->pluck('id'))
-                ->orderBy('name')
-                ->get(),
+                ->leftJoin('partners', 'partners.id', '=', 'practitioners.partner_id')
+                ->where('practitioners.is_active', true)
+                ->whereNotIn('practitioners.id', $assignedPractitioners->pluck('id'))
+                ->orderBy('practitioners.name')
+                ->get(['practitioners.id', 'practitioners.name', 'practitioners.partner_id', 'partners.name as partner_name']),
 
             'partners' => DB::table('partners')
                 ->where('is_active', true)
@@ -427,7 +484,7 @@ class PortalController extends Controller
 
             if ($missing->isNotEmpty()) {
                 throw ValidationException::withMessages([
-                    'approval_status' => 'Belum bisa di-approve. Yang masih kurang: ' . $missing->implode('; ') . '.',
+                    'approval_status' => 'Belum dapat disetujui. Persyaratan yang belum terpenuhi: ' . $missing->implode('; ') . '.',
                 ]);
             }
         }
@@ -438,7 +495,7 @@ class PortalController extends Controller
             'updated_at' => now(),
         ];
 
-        // Dikembalikan untuk revisi: kunci "selesai" dibuka lagi supaya dosen bisa memperbaiki pertemuan
+        // Dikembalikan untuk revisi: kunci "selesai" dibuka lagi supaya dosen dapat memperbaiki pertemuan
         if ($data['approval_status'] === 'revision_required') {
             $update['meetings_finalized_at'] = null;
         }
@@ -460,7 +517,14 @@ class PortalController extends Controller
             $request->user()->id
         );
 
-        return back()->with('success', 'Keputusan tersimpan.');
+        $this->audit(
+            $request,
+            'decide',
+            'submissions',
+            "Keputusan pengajuan {$submission->code}: " . ($approvedNow ? 'disetujui' : 'perlu revisi')
+        );
+
+        return back()->with('success', 'Keputusan berhasil disimpan.');
     }
 
         public function assign(Request $request, int $id)
@@ -472,12 +536,12 @@ class PortalController extends Controller
 
         $submission = DB::table('submissions')->find($id);
 
-        // Praktisi dan mitra bisa ditugaskan sebelum Approved (supaya super admin bisa approve),
+        // Praktisi dan mitra dapat ditugaskan sebelum Approved (supaya super admin dapat approve),
         // kecuali pengajuan sedang direvisi atau ditolak
         abort_unless(
             $submission && !in_array($submission->approval_status, ['revision_required', 'rejected'], true),
             422,
-            'Praktisi dan mitra tidak bisa ditugaskan pada pengajuan yang sedang direvisi atau ditolak.'
+            'Praktisi dan mitra tidak dapat ditugaskan pada pengajuan yang sedang direvisi atau ditolak.'
         );
 
         $table = $data['kind'] === 'practitioner'
@@ -490,6 +554,36 @@ class PortalController extends Controller
             ->exists();
 
         abort_unless($assigneeExists, 422, 'Praktisi atau mitra tidak ditemukan atau tidak aktif.');
+
+        // Praktisi harus berasal dari mitra yang dipilih pada pengajuan (dan sebaliknya)
+        if ($data['kind'] === 'practitioner' && $submission->partner_id) {
+            $practitioner = DB::table('practitioners')->where('id', $data['assignee_id'])->first(['name', 'partner_id']);
+            $partnerName = DB::table('partners')->where('id', $submission->partner_id)->value('name');
+
+            abort_unless(
+                (int) $practitioner->partner_id === (int) $submission->partner_id,
+                422,
+                $practitioner->partner_id
+                    ? "{$practitioner->name} bukan praktisi dari mitra {$partnerName}. Pilih praktisi dari mitra yang sama."
+                    : "{$practitioner->name} belum terhubung dengan mitra mana pun. Lengkapi mitra pada Data Praktisi terlebih dahulu."
+            );
+        }
+
+        if ($data['kind'] === 'partner') {
+            $mismatch = DB::table('submission_practitioner')
+                ->join('practitioners', 'practitioners.id', '=', 'submission_practitioner.practitioner_id')
+                ->where('submission_practitioner.submission_id', $id)
+                ->whereNotNull('practitioners.partner_id')
+                ->where('practitioners.partner_id', '!=', $data['assignee_id'])
+                ->pluck('practitioners.name');
+
+            abort_if(
+                $mismatch->isNotEmpty(),
+                422,
+                'Mitra tidak sesuai dengan praktisi yang sudah ditugaskan (' . $mismatch->implode(', ')
+                    . '). Hapus praktisi tersebut terlebih dahulu atau pilih mitra yang sesuai.'
+            );
+        }
 
         // Praktisi: ditambahkan, bukan menimpa
         if ($data['kind'] === 'practitioner') {
@@ -515,6 +609,20 @@ class PortalController extends Controller
 
             $practitionerName = DB::table('practitioners')->where('id', $data['assignee_id'])->value('name');
 
+            // Mitra belum ditentukan: ikuti mitra asal praktisi agar keduanya selalu sesuai
+            $autoPartner = null;
+            $practitionerPartnerId = DB::table('practitioners')->where('id', $data['assignee_id'])->value('partner_id');
+
+            if (!$submission->partner_id && $practitionerPartnerId) {
+                DB::table('submissions')->where('id', $id)->update([
+                    'partner_id' => $practitionerPartnerId,
+                    'partner_status' => 'assigned',
+                    'updated_at' => now(),
+                ]);
+
+                $autoPartner = DB::table('partners')->where('id', $practitionerPartnerId)->value('name');
+            }
+
             Notifier::send(
                 Notifier::lecturerUserIds((int) $submission->lecturer_id),
                 'assigned',
@@ -530,7 +638,12 @@ class PortalController extends Controller
                 $this->notifyChecklistProgress($request, $id, 'praktisi sudah ditentukan');
             }
 
-            return back()->with('success', 'Praktisi ditambahkan.');
+            $this->audit($request, 'assign', 'submissions', "Praktisi {$practitionerName} ditugaskan pada pengajuan {$submission->code}");
+
+            return back()->with(
+                'success',
+                'Praktisi berhasil ditambahkan.' . ($autoPartner ? " Mitra otomatis ditetapkan: {$autoPartner}." : '')
+            );
         }
 
         // Mitra: masih satu mitra per pengajuan
@@ -555,7 +668,9 @@ class PortalController extends Controller
             $request->user()->id
         );
 
-        return back()->with('success', 'Penugasan tersimpan.');
+        $this->audit($request, 'assign', 'submissions', "Mitra {$partnerName} ditugaskan pada pengajuan {$submission->code}");
+
+        return back()->with('success', 'Penugasan mitra berhasil disimpan.');
     }
 
     public function unassignPractitioner(Request $request, int $id, int $link)
@@ -579,7 +694,9 @@ class PortalController extends Controller
             ]);
         }
 
-        return back()->with('success', 'Praktisi dihapus dari pengajuan.');
+        $this->audit($request, 'delete', 'submissions', "Praktisi dilepas dari pengajuan #{$id}");
+
+        return back()->with('success', 'Praktisi berhasil dihapus dari pengajuan.');
     }
 
     /**
@@ -610,9 +727,7 @@ class PortalController extends Controller
             return;
         }
 
-        $from = \Carbon\Carbon::parse($clash->estimated_schedule)->format('d/m/Y');
-        $to = \Carbon\Carbon::parse($clash->estimated_schedule_end ?? $clash->estimated_schedule)->format('d/m/Y');
-        $range = $from === $to ? $from : "{$from} s.d. {$to}";
+        $range = \App\Support\DateId::range($clash->estimated_schedule, $clash->estimated_schedule_end);
 
         throw ValidationException::withMessages([
             'estimated_schedule' => "Tanggal ini sudah diisi oleh pengajuan {$clash->code} untuk mata kuliah "
@@ -737,7 +852,7 @@ class PortalController extends Controller
 
     /**
      * Pengajuan milik dosen yang login, untuk mengisi pertemuan dan RPS mini.
-     * Hanya bisa SEBELUM disetujui dan sebelum dosen menekan "Selesai menentukan pertemuan".
+     * Hanya dapat SEBELUM disetujui dan sebelum dosen menekan "Selesai menentukan pertemuan".
      */
     private function ownEditableSubmission(Request $request, int $id): object
     {
@@ -749,12 +864,12 @@ class PortalController extends Controller
         abort_if(
             in_array($submission->approval_status, ['approved', 'rejected'], true),
             422,
-            'Pertemuan dan RPS mini hanya bisa diubah sebelum pengajuan disetujui.'
+            'Pertemuan dan RPS mini hanya dapat diubah sebelum pengajuan disetujui.'
         );
         abort_if(
             !empty($submission->meetings_finalized_at),
             422,
-            'Pertemuan sudah dinyatakan selesai. Tekan "Buka kembali" dulu kalau ingin mengubahnya.'
+            'Pertemuan sudah dinyatakan selesai. Tekan "Buka kembali" terlebih dahulu apabila ingin mengubahnya.'
         );
 
         return $submission;
@@ -781,7 +896,7 @@ class PortalController extends Controller
         if ($noDate->isNotEmpty()) {
             return back()->withErrors([
                 'date' => 'Tanggal pertemuan ke-' . $noDate->implode(', ke-')
-                    . ' belum diisi. Lengkapi tanggal, jam, dan lokasinya dulu sebelum menekan Selesai.',
+                    . ' belum diisi. Lengkapi tanggal, jam, dan lokasinya terlebih dahulu sebelum menekan Selesai.',
             ]);
         }
 
@@ -807,7 +922,7 @@ class PortalController extends Controller
         abort_if(
             in_array($submission->approval_status, ['approved', 'rejected'], true),
             422,
-            'Pengajuan yang sudah diputuskan tidak bisa dibuka kembali.'
+            'Pengajuan yang sudah diputuskan tidak dapat dibuka kembali.'
         );
 
         DB::table('submissions')->where('id', $id)->update([
@@ -887,7 +1002,7 @@ class PortalController extends Controller
             || $oldSchedule->time !== $meeting['time']
         )) {
             return back()->withInput()->withErrors([
-                'date' => 'Pertemuan ini sudah punya data presensi, tanggal dan jam tidak bisa diubah atau dikosongkan (topik dan lokasi masih bisa).',
+                'date' => 'Pertemuan ini sudah punya data presensi, tanggal dan jam tidak dapat diubah atau dikosongkan (topik dan lokasi masih dapat).',
             ]);
         }
 
@@ -975,7 +1090,7 @@ class PortalController extends Controller
         if ($plan->schedule_id
             && DB::table('attendances')->where('schedule_id', $plan->schedule_id)->exists()) {
             return back()->withErrors([
-                'date' => 'Pertemuan ini sudah punya data presensi sehingga tidak bisa dihapus.',
+                'date' => 'Pertemuan ini sudah punya data presensi sehingga tidak dapat dihapus.',
             ]);
         }
 
@@ -998,7 +1113,7 @@ class PortalController extends Controller
 
     private function meetingLabel(array $m): string
     {
-        return \Carbon\Carbon::parse($m['date'])->format('d/m/Y') . ', ' . $m['time'] . ', ' . $m['location'];
+        return \App\Support\DateId::full($m['date']) . ', ' . $m['time'] . ', ' . $m['location'];
     }
 
     /** Beritahu dosen terkait dan kaprodi pembuat saat super admin mengubah jadwal. */
@@ -1050,18 +1165,18 @@ class PortalController extends Controller
 
         abort_unless($submission, 404);
 
-        // Dosen tidak bisa menghapus pertemuan setelah dikunci (selesai) atau disetujui
+        // Dosen tidak dapat menghapus pertemuan setelah dikunci (selesai) atau disetujui
         if ($request->user()->role === 'dosen'
             && (!empty($submission->meetings_finalized_at)
                 || in_array($submission->approval_status, ['approved', 'rejected'], true))) {
             return back()->withErrors([
-                'date' => 'Pertemuan sudah dikunci. Buka kembali dulu kalau ingin menghapusnya.',
+                'date' => 'Pertemuan sudah dikunci. Buka kembali terlebih dahulu apabila ingin menghapusnya.',
             ]);
         }
 
             if (DB::table('attendances')->where('schedule_id', $schedule)->exists()) {
             return back()->withErrors([
-                'date' => 'Pertemuan ini sudah punya data presensi, tidak bisa dihapus.',
+                'date' => 'Pertemuan ini sudah punya data presensi, tidak dapat dihapus.',
             ]);
         }
 
@@ -1092,6 +1207,11 @@ class PortalController extends Controller
             'fields' => self::DIRECTORY_FIELDS[$type],
             'items' => DB::table($type)->orderBy('name')->get(),
         ];
+
+        if ($type === 'practitioners') {
+            $viewData['partnerOptions'] = DB::table('partners')->where('is_active', true)->orderBy('name')->get(['id', 'name']);
+            $viewData['partnerNames'] = DB::table('partners')->pluck('name', 'id');
+        }
 
         if ($type === 'lecturers') {
             // Mata kuliah per dosen (untuk kolom di tabel)
@@ -1170,6 +1290,12 @@ class PortalController extends Controller
                     $fail('Nomor WhatsApp tidak valid. Contoh: 081234567890 atau +6281234567890.');
                 }
             }],
+            // Praktisi wajib terhubung ke satu mitra (dasar filter praktisi per mitra)
+            'partner_id' => [
+                $type === 'practitioners' ? 'required' : 'nullable',
+                'integer',
+                Rule::exists('partners', 'id'),
+            ],
             'industry' => 'nullable|max:150',
             'contact_name' => 'nullable|max:150',
             'account_password' => 'nullable|min:8',
@@ -1183,7 +1309,14 @@ class PortalController extends Controller
             'course_ids.max' => 'Satu dosen maksimal mengampu 4 mata kuliah.',
             'name.unique' => 'Program studi dengan nama ini sudah ada.',
             'whatsapp.required' => 'Nomor WhatsApp praktisi wajib diisi.',
+            'partner_id.required' => 'Mitra praktisi wajib dipilih.',
+            'partner_id.exists' => 'Mitra yang dipilih tidak ditemukan.',
         ]);
+
+        // Institusi praktisi mengikuti nama mitra yang dipilih agar data selalu konsisten
+        if ($type === 'practitioners' && !empty($validated['partner_id'])) {
+            $validated['institution'] = DB::table('partners')->where('id', $validated['partner_id'])->value('name');
+        }
 
         // Nomor WhatsApp disimpan seragam: format internasional tanpa +, contoh 6281234567890
         if (array_key_exists('whatsapp', $validated)) {
@@ -1300,6 +1433,10 @@ class PortalController extends Controller
             'account' => $account,
         ];
 
+        if ($type === 'practitioners') {
+            $viewData['partnerOptions'] = DB::table('partners')->where('is_active', true)->orderBy('name')->get(['id', 'name']);
+        }
+
         if ($type === 'lecturers') {
             $viewData['courses'] = DB::table('courses')
                 ->orderBy('study_program')
@@ -1350,10 +1487,10 @@ class PortalController extends Controller
         $lecturer = DB::table('lecturers')->where('id', $id)->first();
         abort_unless($lecturer, 404);
 
-        // Dosen yang sudah dipakai pengajuan tidak bisa dihapus
+        // Dosen yang sudah dipakai pengajuan tidak dapat dihapus
         if (DB::table('submissions')->where('lecturer_id', $id)->exists()) {
             return back()->withErrors([
-                'delete' => "Dosen {$lecturer->name} tidak bisa dihapus karena memiliki data pengajuan. Gunakan Nonaktifkan.",
+                'delete' => "Dosen {$lecturer->name} tidak dapat dihapus karena memiliki data pengajuan. Gunakan Nonaktifkan.",
             ]);
         }
 
@@ -1618,6 +1755,29 @@ class PortalController extends Controller
      | Administrasi (super admin)
      * ------------------------------------------------------------------ */
 
+    /** Data Kaprodi: akun dengan role Kaprodi beserta program studinya. */
+    public function kaprodiData(Request $request)
+    {
+        $items = DB::table('users')
+            ->where('role', 'kaprodi')
+            ->orderBy('study_program')
+            ->orderBy('name')
+            ->get();
+
+        $programs = DB::table('study_programs')->get()->keyBy('name');
+
+        // Program studi aktif yang belum punya akun Kaprodi aktif
+        $covered = $items->where('is_active', true)->pluck('study_program')->filter()->unique()->all();
+
+        $withoutKaprodi = DB::table('study_programs')
+            ->where('is_active', true)
+            ->whereNotIn('name', $covered ?: [''])
+            ->orderBy('name')
+            ->get(['name']);
+
+        return view('portal.kaprodi', compact('items', 'programs', 'withoutKaprodi'));
+    }
+
     public function administration(Request $request, string $type)
     {
         abort_unless(in_array($type, self::ADMIN_TYPES, true), 404);
@@ -1644,10 +1804,9 @@ class PortalController extends Controller
                 ->orderBy('category')
                 ->get(),
 
-            'audit' => DB::table('audit_logs')
-                ->latest()
-                ->limit(100)
-                ->get(),
+            'audit' => $this->auditQuery($request)
+                ->paginate(50)
+                ->withQueryString(),
 
             default => DB::table('submissions')
                 ->selectRaw(
@@ -1664,7 +1823,44 @@ class PortalController extends Controller
                 ? $this->studyPrograms()
                 : [],
             'roleFilter' => $roleFilter,
+            'auditFilters' => $type === 'audit'
+                ? [
+                    'q' => trim((string) $request->query('q')),
+                    'user' => $request->query('user'),
+                    'action' => $request->query('action'),
+                    'from' => $request->query('from'),
+                    'to' => $request->query('to'),
+                ]
+                : [],
+            'auditUsers' => $type === 'audit'
+                ? DB::table('users')->orderBy('name')->get(['id', 'name', 'role'])
+                : collect(),
+            'auditActions' => $type === 'audit'
+                ? DB::table('audit_logs')->select('action')->distinct()->orderBy('action')->pluck('action')
+                : collect(),
         ]);
+    }
+
+    /** Audit log lengkap dengan nama pelaku, waktu, dan filter. */
+    private function auditQuery(Request $request)
+    {
+        $q = trim((string) $request->query('q'));
+
+        return DB::table('audit_logs')
+            ->leftJoin('users', 'users.id', '=', 'audit_logs.user_id')
+            ->when($request->query('user'), fn ($x, $v) => $x->where('audit_logs.user_id', $v))
+            ->when($request->query('action'), fn ($x, $v) => $x->where('audit_logs.action', $v))
+            ->when($request->query('from'), fn ($x, $v) => $x->where('audit_logs.created_at', '>=', $v . ' 00:00:00'))
+            ->when($request->query('to'), fn ($x, $v) => $x->where('audit_logs.created_at', '<=', $v . ' 23:59:59'))
+            ->when($q !== '', fn ($x) => $x->where(function ($w) use ($q) {
+                $like = '%' . $q . '%';
+                $w->where('audit_logs.subject', 'like', $like)
+                    ->orWhere('audit_logs.details', 'like', $like)
+                    ->orWhere('users.name', 'like', $like);
+            }))
+            ->orderByDesc('audit_logs.created_at')
+            ->orderByDesc('audit_logs.id')
+            ->select('audit_logs.*', 'users.name as user_name', 'users.role as user_role', 'users.email as user_email');
     }
 
     public function saveAdministration(Request $request, string $type)
@@ -1801,14 +1997,7 @@ class PortalController extends Controller
             abort(404);
         }
 
-        DB::table('audit_logs')->insert([
-            'user_id' => $request->user()->id,
-            'action' => 'create',
-            'subject' => $type,
-            'details' => 'Data ditambahkan',
-            'created_at' => now(),
-            'updated_at' => now(),
-        ]);
+        $this->audit($request, 'create', $type, 'Data administrasi ditambahkan');
 
         return back()->with(
             'success',
@@ -1960,7 +2149,7 @@ class PortalController extends Controller
         abort_if(
             $id === (int) $request->user()->id,
             403,
-            'Tidak bisa menonaktifkan akun sendiri.'
+            'Tidak dapat menonaktifkan akun sendiri.'
         );
 
         $user = DB::table('users')->where('id', $id)->first();
@@ -1991,16 +2180,16 @@ class PortalController extends Controller
         abort_if(
             $id === (int) $request->user()->id,
             403,
-            'Tidak bisa menghapus akun sendiri.'
+            'Tidak dapat menghapus akun sendiri.'
         );
 
         $user = DB::table('users')->where('id', $id)->first();
         abort_unless($user, 404);
 
-        // Akun yang pernah mengajukan tidak bisa dihapus
+        // Akun yang pernah mengajukan tidak dapat dihapus
         if (DB::table('submissions')->where('submitted_by', $id)->exists()) {
             return back()->withErrors([
-                'delete' => "Akun {$user->name} tidak bisa dihapus karena memiliki data pengajuan. Gunakan Nonaktifkan.",
+                'delete' => "Akun {$user->name} tidak dapat dihapus karena memiliki data pengajuan. Gunakan Nonaktifkan.",
             ]);
         }
 
@@ -2066,14 +2255,7 @@ class PortalController extends Controller
                 'updated_at' => now(),
             ]);
 
-        DB::table('audit_logs')->insert([
-            'user_id' => $r->user()->id,
-            'action' => 'review',
-            'subject' => 'teaching_materials',
-            'details' => 'Laporan pengajuan #' . $submission . ' → ' . $d['status'],
-            'created_at' => now(),
-            'updated_at' => now(),
-        ]);
+        \App\Support\ActivityLogger::audit($r, 'review', 'teaching_materials', 'Peninjauan bahan mengajar pengajuan #' . $submission . ' menjadi ' . $d['status']);
 
         return redirect()
             ->route('portal.materials')
@@ -2198,13 +2380,6 @@ class PortalController extends Controller
         string $subject,
         string $details
     ): void {
-        DB::table('audit_logs')->insert([
-            'user_id' => $request->user()->id,
-            'action' => $action,
-            'subject' => $subject,
-            'details' => $details,
-            'created_at' => now(),
-            'updated_at' => now(),
-        ]);
+        \App\Support\ActivityLogger::audit($request, $action, $subject, $details);
     }
 }

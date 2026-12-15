@@ -30,10 +30,20 @@
         <div class="form-grid">
 
             @foreach($fields as $field => $label)
+                {{-- Institusi praktisi mengikuti mitra yang dipilih --}}
+                @continue($type === 'practitioners' && $field === 'institution')
+
                 <label class="{{ in_array($field, $panjang, true) ? 'wide' : '' }}">
                     <span>{{ $label }}</span>
 
-                    @if(in_array($field, $panjang, true))
+                    @if($field === 'partner_id' && $type === 'practitioners')
+                        <select class="input" name="partner_id" required>
+                            <option value="">-- Pilih Mitra --</option>
+                            @foreach($partnerOptions as $po)
+                                <option value="{{ $po->id }}" @selected((string) old('partner_id', $item->partner_id) === (string) $po->id)>{{ $po->name }}</option>
+                            @endforeach
+                        </select>
+                    @elseif(in_array($field, $panjang, true))
                         <textarea name="{{ $field }}">{{ old($field, $item->{$field} ?? '') }}</textarea>
                     @elseif($field === 'study_program' && $type === 'lecturers')
                         <select class="input" name="study_program" required>

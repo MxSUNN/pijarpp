@@ -10,7 +10,7 @@
     <p class="muted">
         Ubah informasi lalu simpan.
         @if($lecturerCount > 0)
-            Mata kuliah ini diampu {{ $lecturerCount }} dosen, jadi program studinya tidak bisa dipindah.
+            Mata kuliah ini diampu {{ $lecturerCount }} dosen, jadi program studinya tidak dapat dipindah.
         @endif
     </p>
 

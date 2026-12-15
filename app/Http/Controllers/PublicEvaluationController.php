@@ -33,7 +33,7 @@ class PublicEvaluationController extends Controller
 
         if (! $this->evaluationIsOpen($link->submission_id)) {
             return back()->withErrors([
-                'answers' => 'Evaluasi belum dibuka. Evaluasi bisa diisi mulai hari pertemuan terakhir.',
+                'answers' => 'Evaluasi belum dibuka. Evaluasi dapat diisi mulai hari pertemuan terakhir.',
             ]);
         }
 

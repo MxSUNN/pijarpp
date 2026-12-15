@@ -17,15 +17,19 @@
     </style>
 
     <p class="no-print">
-        <a href="{{ route('portal.reports.index') }}">← Kembali ke daftar laporan</a>
+        <a class="link-action" href="{{ route('portal.reports.index') }}">← Kembali ke daftar laporan</a>
     </p>
 
     <p class="eyebrow">{{ $item->code }}</p>
     <h1 class="title">Laporan Pelaksanaan Kelas: {{ $item->course_name }}</h1>
 
     <button type="button" class="btn primary no-print" onclick="window.print()">
-        Cetak / Simpan PDF
+        <x-icon name="file" /> Cetak / Simpan PDF
     </button>
+
+    <a class="btn secondary no-print" href="{{ route('portal.reports.export.show', $item->id) }}">
+        <x-icon name="download" /> Unduh Excel
+    </a>
 
     {{-- RINGKASAN --}}
     <section class="panel">
@@ -67,7 +71,7 @@
 
         @forelse($schedules as $s)
             <div style="border-top:1px solid #e5e7eb; padding:8px 0;">
-                <strong>{{ \Carbon\Carbon::parse($s->date)->format('d/m/Y') }}</strong>
+                <strong>{{ \App\Support\DateId::full($s->date) }}</strong>
                 · {{ $s->time }} · {{ $s->location }}<br>
 
                 @if($attendanceBySchedule->has($s->id))

@@ -9,7 +9,7 @@
     <h1 class="title">Kelengkapan Bahan Mengajar</h1>
 
     <section class="panel">
-        <table>
+        <table data-col-filter>
             <thead>
                 <tr>
                     <th>Mata kuliah</th>
@@ -28,7 +28,12 @@
                         </td>
                         <td>{{ $x->study_program }}</td>
                         <td>
-                            <span class="badge">{{ $x->material_status ?? 'belum diisi' }}</span>
+                            <span class="badge">{{ [
+                                'draft' => 'Draf',
+                                'submitted' => 'Menunggu peninjauan',
+                                'revision_required' => 'Perlu revisi',
+                                'complete' => 'Lengkap',
+                            ][$x->material_status ?? ''] ?? 'Belum diisi' }}</span>
                         </td>
                         <td>
                             @if(in_array(auth()->user()->role, ['dosen', 'kaprodi']))

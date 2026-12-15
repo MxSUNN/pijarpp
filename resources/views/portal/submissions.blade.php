@@ -52,6 +52,46 @@
             @endforeach
         </select>
 
+        @if($filterOptions['prodi']->isNotEmpty())
+            <select name="prodi" onchange="this.form.submit()" aria-label="Filter program studi">
+                <option value="">Semua program studi</option>
+                @foreach($filterOptions['prodi'] as $sp)
+                    <option value="{{ $sp }}" @selected(request('prodi') === $sp)>{{ $sp }}</option>
+                @endforeach
+            </select>
+        @endif
+
+        <select name="program" onchange="this.form.submit()" aria-label="Filter program">
+            <option value="">Semua program</option>
+            <option value="PIJAR" @selected(request('program') === 'PIJAR')>PIJAR</option>
+            <option value="SUAR" @selected(request('program') === 'SUAR')>SUAR</option>
+        </select>
+
+        @if($filterOptions['dosen']->isNotEmpty())
+            <select name="dosen" onchange="this.form.submit()" aria-label="Filter dosen">
+                <option value="">Semua dosen</option>
+                @foreach($filterOptions['dosen'] as $l)
+                    <option value="{{ $l->id }}" @selected((string) request('dosen') === (string) $l->id)>{{ $l->name }}</option>
+                @endforeach
+            </select>
+        @endif
+
+        <select name="praktisi" onchange="this.form.submit()" aria-label="Filter praktisi">
+            <option value="">Semua status praktisi</option>
+            <option value="assigned" @selected(request('praktisi') === 'assigned')>Praktisi sudah ditentukan</option>
+            <option value="not_assigned" @selected(request('praktisi') === 'not_assigned')>Praktisi belum ditentukan</option>
+        </select>
+
+        <select name="mitra" onchange="this.form.submit()" aria-label="Filter mitra">
+            <option value="">Semua status mitra</option>
+            <option value="assigned" @selected(request('mitra') === 'assigned')>Mitra sudah ditentukan</option>
+            <option value="not_assigned" @selected(request('mitra') === 'not_assigned')>Mitra belum ditentukan</option>
+        </select>
+
+        @if(request()->hasAny(['q', 'status', 'prodi', 'program', 'dosen', 'praktisi', 'mitra']) && collect(request()->only(['q', 'status', 'prodi', 'program', 'dosen', 'praktisi', 'mitra']))->filter()->isNotEmpty())
+            <a class="btn secondary" href="{{ route('portal.submissions') }}">Atur ulang filter</a>
+        @endif
+
         <select name="per_page" onchange="this.form.submit()">
             <option value="5" @selected(request('per_page', 10) == 5)>
                 5 per halaman
