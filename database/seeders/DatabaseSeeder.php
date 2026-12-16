@@ -157,10 +157,10 @@ class DatabaseSeeder extends Seeder
 
         $this->insertIfMissing('documents', ['title' => 'Panduan Program PIJAR–SUAR'], [
             'category' => 'Panduan Akademik',
-            'drive_url' => 'https://drive.google.com/',
+            'drive_url' => 'https://drive.google.com/file/d/1eLfUELahUJG19Sx3Gqj48Ksy3Hz-isNW/view?usp=sharing',
             'description' => 'Panduan referensi program.',
             'created_at' => $now,
-            'updated_at' => $now,
+            'updated_at' => $now,   
         ]);
 
         // Jalankan CourseSeeder untuk memasukkan data mata kuliah
